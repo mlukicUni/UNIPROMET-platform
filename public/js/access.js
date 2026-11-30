@@ -112,6 +112,8 @@
     },
     get isSuper() { return !access || access.isSuperAdmin; },
     get roles() { return access ? access.roles : []; },
+    /** Sme da upravlja kamernim dozvolama (Super admin ili stavka „Dozvole za pristup kamerama“) */
+    get canManageCameraRoles() { return !!access && (access.isSuperAdmin || !!access.canManageCameraRoles); },
     /** 'all' = sve role (Super admin), 'dms' = samo dodela DMS rola (grupa DMS-Admins) */
     get rolesScope() { return !access || access.isSuperAdmin ? 'all' : (access.rolesScope || 'none'); },
     level,

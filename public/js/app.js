@@ -7070,6 +7070,7 @@ function renderCctvCamerasTab() {
                           <i data-lucide="copy"></i>
                         </button>
                         ${window.MonitoringQuickAdd ? window.MonitoringQuickAdd.buttonHtml(cam.id) : ''}
+                        ${window.CameraPermQuickAdd ? window.CameraPermQuickAdd.buttonHtml(cam.id) : ''}
                       </div>
                     </div>
                   </td>
@@ -7157,6 +7158,7 @@ function renderCctvCamerasTab() {
                 <i data-lucide="copy"></i>
               </button>
               ${window.MonitoringQuickAdd ? window.MonitoringQuickAdd.buttonHtml(cam.id) : ''}
+              ${window.CameraPermQuickAdd ? window.CameraPermQuickAdd.buttonHtml(cam.id) : ''}
             </div>
           </div>
         </div>

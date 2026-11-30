@@ -10,10 +10,14 @@
 }
 
 .page-loader {
-  position: absolute;
-  inset: 0;
+  position: fixed; /* mesto i veličinu postavlja page-loader.js na vidljiv deo stranice */
+  top: 0;
+  left: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   z-index: 30;
-  background: rgba(9, 11, 15, 0.9);
+  background: rgba(9, 11, 15, 0.94);
   backdrop-filter: blur(2px);
   border-radius: var(--radius-lg);
   animation: page-loader-in 0.18s ease-out;
@@ -25,10 +29,7 @@
   pointer-events: none;
 }
 
-/* Kutija ostaje u vidnom delu ekrana i kad je stranica duža od ekrana */
 .page-loader-box {
-  position: sticky;
-  top: 28vh;
   display: flex;
   flex-direction: column;
   align-items: center;

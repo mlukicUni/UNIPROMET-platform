@@ -13,6 +13,10 @@ Verzija se vidi na platformi (bočna traka i Kontrolna tabla → informacije o s
 
 ## [Neobjavljeno]
 
+## [1.3.28] - 2026-11-30
+- Video nadzor → Lista kamera: na svakoj kameri je novo dugme „Dodaj kameru u dozvolu“ (pored dugmeta za dodavanje u monitoring tab), vidljivo samo onima koji upravljaju kamernim dozvolama (Super admin ili stavka „Dozvole za pristup kamerama“). Otvara prozor sa svim kamernim dozvolama i prikazom šta svaka već daje za tu kameru (uživo / snimci i preko čega: sve kamere, snimač ili pojedinačno); biraju se prava i klikom na „Dodaj“ kamera se upisuje kao pojedinačno pravilo u dozvolu (postojeća pravila se ne diraju, prava se samo dopunjuju). Server proverava pravo upravljanja i upisuje promenu u Evidenciju.
+- Loader stranice: pokriva celu vidljivu oblast sadržaja (ranije samo deo, pa donji redovi nisu bili pokriveni) i ostaje na mestu pri skrolovanju (ranije se pomerao sa sadržajem). Pozadina je malo jača radi čitljivosti
+
 ## [1.3.27] - 2026-11-27
 - Dugmad u prozorima (modalima) prate dizajn platforme: Sačuvaj čvorište i Sačuvaj liniju su žuta kao ostala čuvanja (umesto ljubičastog); dugmad za brisanje su crvena kao u ostalim prozorima; dugme za preuzimanje snimka je žuto. Ti prozori su koristili klase koje nisu imale stil
 - Lista kamera (Video nadzor): živi tok se pokreće samo za pločice koje su u vidnom polju (ili tik uz njega, 200 px), a ostale prikazuju poslednju sliku. Kad pločica izađe iz vidnog polja, tok se gasi i vraća se slika; kad uđe, tok se pokreće ponovo (postepeno, 100 ms između pločica). Ranije su svih do 26 pločica na strani istovremeno vukle tok. Pregledači bez `IntersectionObserver` rade kao ranije.

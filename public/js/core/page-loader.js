@@ -91,10 +91,15 @@
     el.innerHTML = buildBox();
     sec.classList.add('has-page-loader');
     if (w.cover) sec.classList.add('page-loader-covering');
-    sec.appendChild(el);
+    // U body-ju, a ne u stranici: transformacija stranice (animacija) bi promenila referentni okvir za fixed
+    document.body.appendChild(el);
     w.el = el;
-    fit(w);
-    w.fitTimer = setInterval(() => fit(w), 250); // sadržaj može da naraste dok se učitava
+    // Loader stoji fiksirano preko VIDLJIVOG dela stranice (ne skroluje se sa sadržajem)
+    w.scroller = sec.closest('.content-scroll-container');
+    w.place = () => place(w);
+    place(w);
+    if (w.scroller) w.scroller.addEventListener('scroll', w.place, { passive: true });
+    window.addEventListener('resize', w.place);
     w.shownAt = now();
     paint(w);
     w.slowTimer = setTimeout(() => {
@@ -122,22 +127,24 @@
     }
   }
 
-  /** Loader pokriva celu stranicu, i kad je sadržaj viši od okvira stranice */
-  function fit(w) {
-    const sec = section(w.tabId);
-    if (!sec || !w.el) return;
-    const top = sec.getBoundingClientRect().top;
-    let bottom = sec.clientHeight;
-    for (const c of sec.children) {
-      if (c !== w.el) bottom = Math.max(bottom, c.getBoundingClientRect().bottom - top);
-    }
-    w.el.style.bottom = 'auto';
-    w.el.style.height = Math.ceil(bottom) + 'px';
+  /** Loader pokriva vidljiv deo stranice (oblast za skrolovanje) i ostaje na mestu pri skrolovanju */
+  function place(w) {
+    if (!w.el) return;
+    const box = (w.scroller || document.documentElement).getBoundingClientRect();
+    const top = Math.max(0, box.top);
+    const bottom = Math.min(window.innerHeight, box.bottom);
+    const left = Math.max(0, box.left);
+    const right = Math.min(window.innerWidth, box.right);
+    w.el.style.top = top + 'px';
+    w.el.style.left = left + 'px';
+    w.el.style.width = Math.max(0, right - left) + 'px';
+    w.el.style.height = Math.max(0, bottom - top) + 'px';
   }
 
   function removeEl(w) {
     clearTimeout(w.slowTimer);
-    clearInterval(w.fitTimer);
+    if (w.scroller && w.place) w.scroller.removeEventListener('scroll', w.place);
+    if (w.place) window.removeEventListener('resize', w.place);
     const el = w.el;
     w.el = null;
     const sec = section(w.tabId);
@@ -147,7 +154,7 @@
     setTimeout(() => {
       el.remove();
       const s = section(w.tabId);
-      if (s && !s.querySelector(':scope > .page-loader')) s.classList.remove('has-page-loader');
+      if (s) s.classList.remove('has-page-loader');
     }, 170);
   }
 

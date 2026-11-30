@@ -96,6 +96,9 @@ const RULES: Rule[] = [
   { m: 'POST', p: '/access/roles/:id/assignments', spec: { custom: ({ access, params }) => canManageRole(access, params.id) } },
   { m: 'DELETE', p: '/access/roles/:id/assignments/:aid', spec: { custom: ({ access, params }) => canManageRole(access, params.id) } },
   { m: 'GET', p: '/access/camera-tree', spec: { custom: ({ access }) => access.isCameraRoleAdmin } },
+  // Dodavanje kamere u kamernu dozvolu iz liste kamera
+  { m: 'GET', p: '/access/camera-permissions', spec: { custom: ({ access }) => access.isCameraRoleAdmin } },
+  { m: 'POST', p: '/access/roles/:id/camera-rule', spec: { custom: ({ access, params }) => canManageRole(access, params.id) } },
   // Pregledi dozvola (po rolama, korisnicima i kamerama) i izvoz u Excel
   { m: 'GET', p: '/access/camera-overview', spec: { custom: ({ access }) => access.isCameraRoleAdmin } },
   { m: 'POST', p: '/access/camera-overview/export', spec: { custom: ({ access }) => access.isCameraRoleAdmin } },

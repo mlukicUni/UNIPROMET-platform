@@ -77,7 +77,7 @@ Napomena: stare tabele prototipa se zovu `ai_conversations` i `ai_messages` i br
 | | `ai_agent_links` | caller_agent_id, callee_agent_id (koji agent sme da poziva kog; master → sekcije ide automatski po pravima korisnika) |
 | Pravila | `ai_instructions` | id, nivo (`global`/`master`/`section`/`agent`), scope_id, naslov, objavljena verzija |
 | | `ai_instruction_versions` | instruction_id, verzija, sadržaj, status (`nacrt`/`objavljeno`/`arhivirano`), procena tokena, ko i kada |
-| Znanje | `ai_knowledge` | id, naslov, tip (tekst/dokument/generisano), izvor, objavljena verzija, važi od, procena tokena |
+| Znanje | `ai_knowledge` | id, naslov, tip (tekst/dokument/generisano), izvor, putanja originalnog fajla (za dokumente), objavljena verzija, važi od, uvek u kontekstu (0/1), procena tokena |
 | | `ai_knowledge_versions` | knowledge_id, verzija, sadržaj, status, ko i kada |
 | | `ai_knowledge_chunks` | knowledge_id, verzija, redni broj, tekst, kontekst-rečenica, strana/poglavlje (kolona za vektor dolazi u F4b) |
 | | `ai_knowledge_links` | knowledge_id, target_type (`section`/`agent`), target_id |
@@ -86,6 +86,7 @@ Napomena: stare tabele prototipa se zovu `ai_conversations` i `ai_messages` i br
 | | `ai_session_messages` | id, session_id, uloga, sadržaj (neutralni json: tekst, prilozi, pozivi alata), agent_id, run_id, created_at |
 | | `ai_pseudonyms` | session_id, token (npr. `Z-17`), vrsta (`employee`), lokalna referenca (employee_no) — nikad ne ide provajderu |
 | Memorija | `ai_user_memory` | id, user_id, nivo (`personal`/`section`/`session`), scope_id, sadržaj, izvor (`manual`/`file`/`agent`), procena tokena, created_at |
+| RAG (napomena) | — | `ai_runs` dobija kolonu sa ID-jevima pronađenih delova znanja (json, bez sadržaja); `ai_test_cases` dobija kolonu očekivani izvor (nullable) |
 | Unapređenje | `ai_feedback` | run_id, user_id, ocena, razlog, ispravka, podeljeno (0/1) |
 | | `ai_test_cases` | section_id, vrsta (`obican`/`napadni`), pitanje, očekivano / kriterijum, izvor |
 | | `ai_test_runs` | verzija konfiguracije, rezultat, cena, trajanje, detalji |
@@ -145,8 +146,13 @@ Nova sekcija u bočnom meniju sa tri stranice (API rute nisu u `routeAccess` pra
 - Sloj za pretragu kao poseban modul (`pretrazi znanje za pitanje u sekcijama koje korisnik sme da vidi`), sa zamenljivom pozadinom.
 - FTS5 trigram, delovi dokumenata, **prava pristupa pre rangiranja**, **izvori u odgovoru** (dokument + strana), verzije i „važi od".
 - Uvoz PDF/DOCX/TXT; skenirani PDF kroz postojeći OCR iz DMS-a (tesseract); kontekst-rečenica po delu (Haiku preko Batch-a).
+- **Originalni fajlovi** se čuvaju na disku servera u `data/files/ai-knowledge/` (kao DMS izveštaji); u bazi su samo tekst, delovi i putanja do fajla (svaka verzija dokumenta čuva svoj original). Original se otvara samo preko platforme, uz istu proveru prava kao pretraga (link „otvori original" iz izvora u odgovoru). Folder ulazi u backup zajedno sa bazom.
+- Kratke, važne stavke mogu biti označene „uvek u kontekstu" sekcije (bez pretrage); sve ostalo ide preko alata „pretraži znanje", koji u kontekst ubacuje samo najrelevantnije delove.
+- **Latinica i ćirilica**: tekst se pri indeksiranju i pitanje pri pretrazi svode na isto pismo (i na mala slova), da pitanje na latinici nalazi dokument na ćirilici i obrnuto. Original teksta se ne menja.
+- **Merenje pretrage**: test pitanja (`ai_test_cases`) mogu imati i **očekivani izvor** (dokument/deo). Test skup meri posebno da li je pravi deo pronađen, a posebno tačnost odgovora, pa se zna da li je problem u pretrazi ili u zaključivanju. Agenti za unapređenje koriste to razlikovanje.
+- **Log pronađenih delova**: uz svaki poziv (`ai_runs`) beleže se samo ID-jevi delova znanja ubačenih u kontekst, bez sadržaja.
 - Automatski generisano „živo znanje" Evidencije (šifarnici, lokacije, zgrade, sobe, statistika) — noćno.
-- **F4b** (kad stigne prvi skup dokumenata): `sqlite-vec` + lokalni embeddings (bge-m3 ili multilingual-e5 preko Ollama-e) + hibridna pretraga.
+- **F4b** (kad stigne prvi skup dokumenata): `sqlite-vec` + lokalni embeddings (bge-m3 ili multilingual-e5 preko Ollama-e) + hibridna pretraga. **Svi delovi cele baze znanja dobijaju vektor, ali pretraga ostaje hibridna** (reči + značenje, rezultati se spajaju), nikad samo vektorska: tačni pojmovi (inventarski brojevi, šifre, modeli uređaja, skraćenice) se pouzdano nalaze samo po rečima. Promena modela za embeddings = ponovno računanje vektora za sve delove (noćni posao). Uz F4b ide i **ponovno rangiranje (reranking)**: pretraga vrati oko 20 kandidata, a jeftin model (Haiku) ili lokalni model izabere ~5 najboljih koji idu u kontekst.
 
 ### F5 — Servisni agenti i unapređenje
 

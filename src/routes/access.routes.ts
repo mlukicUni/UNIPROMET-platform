@@ -226,6 +226,62 @@ accessRouter.get('/camera-tree', (_req: Request, res: Response) => {
   }
 });
 
+/* ---------- Dodavanje jedne kamere u kamernu dozvolu (iz liste kamera) ---------- */
+/** Sve kamerne dozvole sa podatkom šta svaka već daje za datu kameru (uživo / snimci i preko čega) */
+accessRouter.get('/camera-permissions', (req: Request, res: Response) => {
+  try {
+    const id = String(req.query.cameraId || '');
+    const cam = getDb().prepare('SELECT id, name, position, ip, location, recorder, recorder_id FROM cameras WHERE id = ?').get(id) as
+      { id: string; name: string; position: string | null; ip: string; location: string | null; recorder: string | null; recorder_id: string | null } | undefined;
+    if (!cam) return fail(res, new Error('Kamera nije pronađena'), 404);
+    const permissions = listRoles('camera').map(role => {
+      const rules = getRoleCameraAccess(role.id);
+      const via = (kind: 'canLive' | 'canPlayback'): 'all' | 'recorder' | 'camera' | null => {
+        if (rules.some(r => r.scope === 'all' && r[kind])) return 'all';
+        if (cam.recorder_id && rules.some(r => r.scope === 'recorder' && r.targetId === cam.recorder_id && r[kind])) return 'recorder';
+        if (rules.some(r => r.scope === 'camera' && r.targetId === cam.id && r[kind])) return 'camera';
+        return null;
+      };
+      return { id: role.id, name: role.name, description: role.description || '', assignments: role.assignmentCount, viaLive: via('canLive'), viaPlayback: via('canPlayback') };
+    });
+    res.json({
+      success: true,
+      camera: { id: cam.id, name: cam.name, position: cam.position || '', ip: cam.ip, location: cam.location || '', recorder: cam.recorder || '' },
+      permissions
+    });
+  } catch (err) {
+    fail(res, err, 500);
+  }
+});
+
+/** Dodaje kameru kao pojedinačno pravilo (postojeća pravila dozvole se ne diraju; prava se samo dopunjuju) */
+accessRouter.post('/roles/:id/camera-rule', (req: Request, res: Response) => {
+  try {
+    const role = getRole(req.params.id);
+    if (!role) return fail(res, new Error('Dozvola nije pronađena'), 404);
+    if (role.kind !== 'camera') return fail(res, new Error('Kamere se dodaju samo u kamerne dozvole'));
+    const cameraId = String(req.body?.cameraId || '');
+    const cam = getDb().prepare('SELECT id, name, position, ip FROM cameras WHERE id = ?').get(cameraId) as
+      { id: string; name: string; position: string | null; ip: string } | undefined;
+    if (!cam) return fail(res, new Error('Kamera nije pronađena'), 404);
+    const canLive = !!req.body?.canLive;
+    const canPlayback = !!req.body?.canPlayback;
+    if (!canLive && !canPlayback) return fail(res, new Error('Izaberite bar jedno pravo (uživo ili snimci)'));
+
+    const rules = getRoleCameraAccess(role.id).map(r => ({ scope: r.scope, targetId: r.targetId, canLive: r.canLive, canPlayback: r.canPlayback }));
+    rules.push({ scope: 'camera', targetId: cam.id, canLive, canPlayback });
+    setRoleCameraAccess(role.id, rules);
+    const what = [canLive ? 'uživo' : '', canPlayback ? 'snimci' : ''].filter(Boolean).join(' i ');
+    writeAudit(
+      req.sessionUser || null, 'role.cameras', 'role', role.id,
+      `Dozvola „${role.name}“: dodata kamera „${cam.position || cam.name}“ (${cam.ip}), ${what}`
+    );
+    res.json({ success: true });
+  } catch (err) {
+    fail(res, err);
+  }
+});
+
 /* ---------- Pregledi dozvola za kamere (po rolama, korisnicima i kamerama) ---------- */
 accessRouter.get('/camera-overview', (_req: Request, res: Response) => {
   try {
