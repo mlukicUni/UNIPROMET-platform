@@ -366,6 +366,13 @@
     });
   };
 
+  /** Opis izvora za praćenje korišćenja: „Tab: Hala 5“, „Uvećanje u tabu: Hala 5“, uz oznaku zasebnog prozora */
+  GridPlayer.prototype.usageSource = function (isMax) {
+    const name = (this.tab && this.tab.name) || '';
+    const win = document.body.classList.contains('mon-window');
+    return (isMax ? 'Uvećanje u tabu' : 'Tab') + (win ? ' (zaseban prozor)' : '') + (name ? ': ' + name : '');
+  };
+
   GridPlayer.prototype.mountCell = function (index, quality) {
     const cellEl = this.container.querySelector(`.mon-cell[data-index="${index}"]`);
     if (!cellEl || !this.tab) return;
@@ -391,6 +398,12 @@
     const vs = document.createElement('video-stream');
     vs.mode = 'webrtc,mse,mp4,mjpeg';
     vs.background = false;
+    // Praćenje korišćenja: ćelija taba je „tab“, a uvećana ćelija (dvoklik) je pojedinačno gledanje
+    const isMax = this.maxIndex === index;
+    vs.dataset.viewIp = cam.ip;
+    vs.dataset.viewMode = isMax ? 'single' : 'tab';
+    vs.dataset.viewQuality = quality === 'main' ? 'main' : 'sub';
+    vs.dataset.viewSource = this.usageSource(isMax);
     holder.appendChild(vs);
     vs.src = streamUrl(cam, quality);
     cellEl.dataset.quality = quality;

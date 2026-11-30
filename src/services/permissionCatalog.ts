@@ -106,7 +106,9 @@ export const PERMISSION_CATALOG: SectionDef[] = [
         actions: [{ key: 'deljenje', label: 'Deljenje tabova sa rolama' }]
       },
       // Posebno pravo: upravljanje kamernim rolama; ne nasleđuje se sa nivoa cele sekcije (Izmena = pun pristup kamerama)
-      { key: 'video.dozvole', label: 'Dozvole za pristup kamerama', tab: 'cctv_access', actions: [], explicitOnly: true }
+      { key: 'video.dozvole', label: 'Dozvole za pristup kamerama', tab: 'cctv_access', actions: [], explicitOnly: true },
+      // Posebno pravo: pregled ko je gledao koje kamere i koliko dugo (podaci o radu zaposlenih); ne nasleđuje se sa sekcije
+      { key: 'video.koriscenje', label: 'Korišćenje kamera', tab: 'cctv_usage', actions: [], explicitOnly: true }
     ]
   },
   {

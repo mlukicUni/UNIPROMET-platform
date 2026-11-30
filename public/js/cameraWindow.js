@@ -54,6 +54,8 @@
     const vs = document.createElement('video-stream');
     vs.background = false;
     vs.mode = 'webrtc,mse,mp4,mjpeg';
+    // Praćenje korišćenja: pojedinačno gledanje preko veze iz Excela
+    vs.dataset.viewIp = C.ip; vs.dataset.viewMode = 'single'; vs.dataset.viewSource = 'Veza iz Excela'; vs.dataset.viewQuality = quality === 'main' ? 'main' : 'sub';
     vs.addEventListener('stream-error', (e) => {
       if (my !== session) return;
       const m = e.detail && e.detail.message ? String(e.detail.message) : '';

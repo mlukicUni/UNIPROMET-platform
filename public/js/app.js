@@ -371,6 +371,10 @@ function setupNavigationHandlers() {
       title: 'Monitoring Video Nadzora',
       subtitle: 'Centralni nadzorni interfejs za monitoring i kontrolu kamera u realnom vremenu'
     },
+    cctv_usage: {
+      title: 'Korišćenje Kamera',
+      subtitle: 'Ko je gledao koje kamere, koliko dugo i na koji način'
+    },
     cctv_access: {
       title: 'Dozvole za Pristup Kamerama',
       subtitle: 'Kamerne role: koje kamere (uživo i snimci) vide korisnici i AD grupe'
@@ -452,6 +456,7 @@ function setupNavigationHandlers() {
     cctv_cameras: 'video_nadzor',
     cctv_monitoring: 'video_nadzor',
     cctv_access: 'video_nadzor',
+    cctv_usage: 'video_nadzor',
     equipment: 'evidencija',
     network_equipment: 'evidencija',
     equipment_nodes: 'evidencija',
@@ -723,6 +728,12 @@ function setupNavigationHandlers() {
     if (tabId === 'equipment_lines') {
       if (window.linesModule && typeof window.linesModule.init === 'function') {
         window.linesModule.init();
+      }
+    }
+
+    if (tabId === 'cctv_usage') {
+      if (window.CameraUsageModule && typeof window.CameraUsageModule.onTabActivated === 'function') {
+        window.CameraUsageModule.onTabActivated();
       }
     }
 
@@ -6877,6 +6888,8 @@ function mountCctvSubStream(cam, delayMs) {
       const vs = document.createElement('video-stream');
       vs.mode = 'webrtc,mse,mp4,mjpeg';
       vs.background = false;
+      // Praćenje korišćenja: sličica u listi kamera (posebno se vodi od pojedinačnog gledanja)
+      vs.dataset.viewIp = cam.ip; vs.dataset.viewMode = 'list'; vs.dataset.viewSource = 'Lista kamera'; vs.dataset.viewQuality = 'sub';
 
       // Append to container FIRST
       currentContainer.appendChild(vs);
@@ -8649,6 +8662,7 @@ function setupScheduledServicesEventListeners() {
 let currentLiveCamIp = null;
 let currentLiveCamName = '';
 let currentLiveCamVendor = '';
+let currentLiveSource = ''; // odakle je prozor kamere otvoren (za praćenje korišćenja)
 let currentLiveCamInfo = null;
 let currentLiveStreamQuality = 'sub'; // 'sub' (25 FPS Sub) or 'main' (25 FPS HD)
 let isLiveStreamPaused = false;
@@ -8685,7 +8699,7 @@ async function handleCameraDeepLink() {
   }
 }
 
-function openCameraLiveModal(ip, name, vendor) {
+function openCameraLiveModal(ip, name, vendor, opts) {
   if (!ip) return;
 
   // Role: pristup kameri po roli (uživo / snimci)
@@ -8698,6 +8712,7 @@ function openCameraLiveModal(ip, name, vendor) {
   currentLiveCamIp = ip;
   currentLiveCamName = name || ip;
   currentLiveCamVendor = vendor || '';
+  currentLiveSource = (opts && opts.source) || '';
   currentLiveStreamQuality = 'sub';
   isLiveStreamPaused = false;
   liveFrameCounter = 0;
@@ -8932,6 +8947,10 @@ async function startLiveStreaming() {
     videoStream.id = 'active-camera-video';
     videoStream.background = false;
     videoStream.mode = 'webrtc,mse,mp4,mjpeg';
+    // Praćenje korišćenja: pojedinačno gledanje u prozoru kamere
+    videoStream.dataset.viewIp = ip; videoStream.dataset.viewMode = 'single';
+    videoStream.dataset.viewSource = currentLiveSource || 'Lista kamera (prozor kamere)';
+    videoStream.dataset.viewQuality = currentLiveStreamQuality === 'main' ? 'main' : 'sub';
 
     const tStart = Date.now();
 
@@ -9434,6 +9453,10 @@ async function startPlaybackAtIso(startTimeIso, endTimeIso) {
       videoStream.id = 'active-camera-video';
       videoStream.background = false;
       videoStream.mode = 'mse,webrtc,mp4';
+      // Praćenje korišćenja: gledanje snimaka
+      videoStream.dataset.viewIp = ip; videoStream.dataset.viewMode = 'playback';
+      videoStream.dataset.viewSource = currentLiveSource ? `Snimci (${currentLiveSource})` : 'Snimci';
+      videoStream.dataset.viewQuality = 'main';
 
       const tStart = Date.now();
       videoWrap.appendChild(videoStream);

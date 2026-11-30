@@ -162,6 +162,11 @@ const RULES: Rule[] = [
   /* ---------- Monitoring (lični tabovi; pregled stranice je dovoljan i za izmenu sopstvenih tabova) ---------- */
   { m: '*', p: '/monitoring/**', spec: { key: 'video.monitoring', level: 'view' } },
 
+  /* ---------- Korišćenje kamera ---------- */
+  // Javljanja o gledanju šalje svaki korisnik video nadzora; pregledi traže posebnu stavku „Korišćenje kamera“ (ne nasleđuje se sa sekcije)
+  { m: 'POST', p: '/usage/track', spec: { custom: ({ access }) => hasVideoContext(access) } },
+  { m: '*', p: '/usage/**', spec: { key: 'video.koriscenje', level: 'edit' } },
+
   /* ---------- NOLEKO AI: dokumenti (AI razvojni plan) ---------- */
   { m: 'GET', p: '/noleko/docs/razvojni_plan/**', spec: { key: 'noleko.razvojni_plan', level: 'view' } },
   { m: 'GET', p: '/noleko/docs/razvojni_plan', spec: { key: 'noleko.razvojni_plan', level: 'view' } },
