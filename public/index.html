@@ -41,7 +41,7 @@
   <link rel="stylesheet" href="/css/components/equipment.css">
   <link rel="stylesheet" href="/css/components/dictionaries.css">
   <link rel="stylesheet" href="/css/components/access.css">
-  <link rel="stylesheet" href="/css/components/access-roles.css?v=20261130">
+  <link rel="stylesheet" href="/css/components/access-roles.css?v=20261203">
   <link rel="stylesheet" href="/css/components/monitoring.css?v=20261124_tabs">
   <link rel="stylesheet" href="/css/components/noleko-docs.css">
   <link rel="stylesheet" href="/css/components/dms.css?v=20261105">
@@ -4919,6 +4919,29 @@
     </div>
   </div>
 
+  <!-- VIDEO NADZOR: DODAJ KAMERU U DOZVOLU (cameraPermissionQuickAdd.js) -->
+  <div class="modal-overlay" id="modal-cam-perm-add" style="display: none;">
+    <div class="modal-window modal-glass eq-modal-window" style="max-width: 720px; width: 95vw;">
+      <div class="modal-header">
+        <div class="modal-title-wrap">
+          <div class="modal-icon-circle" style="background: rgba(255, 184, 0, 0.15); color: var(--yellow-primary);"><i data-lucide="shield-plus"></i></div>
+          <div>
+            <h3 class="modal-title">Dodaj kameru u dozvolu</h3>
+            <p class="modal-subtitle" id="cpa-camera-info"></p>
+          </div>
+        </div>
+        <button class="modal-close-icon" type="button" title="Zatvori"><i data-lucide="x"></i></button>
+      </div>
+      <div class="modal-body-content" style="padding: 18px 24px; max-height: 62vh; overflow-y: auto;">
+        <p class="text-dim text-xs" style="margin: 0 0 12px;">Izaberite dozvolu i prava koja treba da dobije kamera (uživo i/ili snimci), pa kliknite „Dodaj“. Kamera se u dozvolu upisuje pojedinačno; dozvole se i dalje uređuju u VIDEO NADZOR → Dozvole za pristup.</p>
+        <div id="cpa-list"></div>
+      </div>
+      <div class="modal-bottom-actions">
+        <button type="button" class="btn-dark-outline-sm btn-modal-cancel"><span>Zatvori</span></button>
+      </div>
+    </div>
+  </div>
+
   <!-- MONITORING: EDITOR CUSTOM ŠABLONA -->
   <div class="modal-overlay" id="modal-mon-template" style="display: none; z-index: 10100;">
     <div class="modal-window modal-glass eq-modal-window mon-modal-wide">
@@ -8363,7 +8386,7 @@
   </nav>
 
   <!-- Role & Permissions (client-side view of /auth/me access) - must load first -->
-  <script src="/js/access.js?v=20261125"></script>
+  <script src="/js/access.js?v=20261130"></script>
   <!-- Jedna zajednička SSE veza (/api/equipment/events) za Opremu, MTS, Mrežnu opremu i Čvorišta -->
   <script src="/js/core/sse.js"></script>
   <!-- VideoRTC / go2rtc 25 FPS Streaming Client -->
@@ -8392,6 +8415,7 @@
   <script src="/js/monitoringCore.js?v=20261124_status"></script>
   <script src="/js/monitoring.js?v=20261201"></script>
   <script src="/js/monitoringQuickAdd.js?v=20261123_tpl"></script>
+  <script src="/js/cameraPermissionQuickAdd.js?v=20261130"></script>
   <script src="/js/core/markdown.js"></script>
   <script src="/js/nolekoPlan.js"></script>
   <!-- App Script -->
@@ -8410,7 +8434,7 @@
   <script src="/js/dms/signatures.js?v=20261105"></script>
   <script src="/js/dms/table-fullscreen.js?v=20261105"></script>
   <script src="/js/dms/paging.js?v=20261106"></script>
-  <script src="/js/app.js?v=20261202_link"></script>
+  <script src="/js/app.js?v=20261203_perm"></script>
 </body>
 
 </html>

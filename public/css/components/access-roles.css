@@ -999,3 +999,17 @@
 .ar-ov-sug-text b { font-size: 0.84rem; color: #f1f5f9; }
 .ar-ov-sug-text span { font-size: 0.72rem; color: #94a3b8; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ar-ov-sug-empty { padding: 8px 12px; font-size: 0.78rem; color: #94a3b8; }
+
+/* Dodavanje kamere u dozvolu (lista kamera) */
+.cpa-row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 14px; padding: 10px 12px; border-radius: 10px; border: 1px solid rgba(255, 255, 255, 0.08); background: rgba(255, 255, 255, 0.03); }
+.cpa-row + .cpa-row { margin-top: 8px; }
+.cpa-row.is-full { opacity: 0.8; }
+.cpa-row-main { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.cpa-row-main b { font-size: 0.9rem; color: #f1f5f9; }
+.cpa-row-main span { font-size: 0.74rem; color: #94a3b8; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cpa-row-rights { display: flex; gap: 6px; }
+.cpa-have { cursor: default; }
+.cpa-have small { margin-left: 4px; font-size: 0.62rem; opacity: 0.75; }
+.cpa-done { display: inline-flex; align-items: center; gap: 6px; font-size: 0.78rem; color: #34d399; font-weight: 700; }
+.cpa-done i, .cpa-done svg { width: 14px; height: 14px; }
+@media (max-width: 640px) { .cpa-row { grid-template-columns: 1fr; } }
