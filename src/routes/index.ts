@@ -18,6 +18,7 @@ import { monitoringRouter } from './monitoring.routes';
 import { nolekoDocsRouter } from './nolekoDocs.routes';
 import { dmsRouter } from './dms.routes';
 import { syncRouter } from './sync.routes';
+import { usageRouter } from './usage.routes';
 
 export const apiRouter = Router();
 
@@ -44,6 +45,7 @@ apiRouter.use('/monitoring', monitoringRouter);
 apiRouter.use('/noleko/docs', nolekoDocsRouter);
 apiRouter.use('/dms', dmsRouter);
 apiRouter.use('/sync', syncRouter);
+apiRouter.use('/usage', usageRouter);
 
 // Dedicated mail endpoints under /mail
 apiRouter.use('/mail', mailRouter);

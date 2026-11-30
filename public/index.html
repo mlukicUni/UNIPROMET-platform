@@ -42,6 +42,7 @@
   <link rel="stylesheet" href="/css/components/dictionaries.css">
   <link rel="stylesheet" href="/css/components/access.css">
   <link rel="stylesheet" href="/css/components/access-roles.css?v=20261203">
+  <link rel="stylesheet" href="/css/components/camera-usage.css?v=20261204">
   <link rel="stylesheet" href="/css/components/monitoring.css?v=20261124_tabs">
   <link rel="stylesheet" href="/css/components/noleko-docs.css">
   <link rel="stylesheet" href="/css/components/dms.css?v=20261105">
@@ -245,6 +246,11 @@
             <button class="nav-tab-btn access-hidden" data-tab="cctv_access">
               <div class="nav-icon-wrap"><i data-lucide="key-round"></i></div>
               <span class="nav-label">Dozvole za pristup</span>
+            </button>
+
+            <button class="nav-tab-btn access-hidden" data-tab="cctv_usage">
+              <div class="nav-icon-wrap"><i data-lucide="activity"></i></div>
+              <span class="nav-label">Korišćenje kamera</span>
             </button>
           </div>
         </div>
@@ -3637,6 +3643,24 @@
         <!-- premešta accessRoles.js pri otvaranju                      -->
         <!-- ========================================================== -->
         <section id="tab-cctv_access" class="tab-view"></section>
+
+        <!-- ========================================================== -->
+        <!-- TAB: KORIŠĆENJE KAMERA (cameraUsage.js)                    -->
+        <!-- ========================================================== -->
+        <section id="tab-cctv_usage" class="tab-view">
+          <div class="panel-box full-span">
+            <div class="panel-box-header">
+              <div class="panel-title-with-icon">
+                <div class="yellow-icon-square"><i data-lucide="activity"></i></div>
+                <div>
+                  <h4>Korišćenje kamera</h4>
+                  <p class="panel-desc">Ko je gledao koje kamere, koliko dugo i na koji način (pojedinačno, monitoring tab, snimci)</p>
+                </div>
+              </div>
+            </div>
+            <div class="panel-box-body" id="cu-root"></div>
+          </div>
+        </section>
 
         <!-- ========================================================== -->
         <!-- TAB: KORISNICI I ROLE (samo Super admin)                   -->
@@ -8386,7 +8410,7 @@
   </nav>
 
   <!-- Role & Permissions (client-side view of /auth/me access) - must load first -->
-  <script src="/js/access.js?v=20261130"></script>
+  <script src="/js/access.js?v=20261204"></script>
   <!-- Jedna zajednička SSE veza (/api/equipment/events) za Opremu, MTS, Mrežnu opremu i Čvorišta -->
   <script src="/js/core/sse.js"></script>
   <!-- VideoRTC / go2rtc 25 FPS Streaming Client -->
@@ -8416,6 +8440,7 @@
   <script src="/js/monitoring.js?v=20261201"></script>
   <script src="/js/monitoringQuickAdd.js?v=20261123_tpl"></script>
   <script src="/js/cameraPermissionQuickAdd.js?v=20261130"></script>
+  <script src="/js/cameraUsage.js?v=20261204"></script>
   <script src="/js/core/markdown.js"></script>
   <script src="/js/nolekoPlan.js"></script>
   <!-- App Script -->
@@ -8434,7 +8459,8 @@
   <script src="/js/dms/signatures.js?v=20261105"></script>
   <script src="/js/dms/table-fullscreen.js?v=20261105"></script>
   <script src="/js/dms/paging.js?v=20261106"></script>
-  <script src="/js/app.js?v=20261203_perm"></script>
+  <script src="/js/core/view-tracker.js?v=20261204"></script>
+  <script src="/js/app.js?v=20261204_usage"></script>
 </body>
 
 </html>

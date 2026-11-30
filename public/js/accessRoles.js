@@ -18,6 +18,8 @@
     'camera.live': 'Kamera uživo',
     'camera.playback': 'Snimci kamere',
     'camera.clip': 'Preuzimanje klipa',
+    'usage.view': 'Pregled korišćenja kamera',
+    'usage.export': 'Izvoz korišćenja kamera',
     'role.create': 'Nova rola',
     'role.update': 'Izmena role',
     'role.delete': 'Brisanje role',

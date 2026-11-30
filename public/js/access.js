@@ -31,6 +31,7 @@
     cctv_cameras: 'video.lista',
     cctv_monitoring: 'video.monitoring',
     cctv_access: 'video.dozvole',
+    cctv_usage: 'video.koriscenje',
     cameras: 'video.lista',
     ai_dev_plan: 'noleko.razvojni_plan',
     ai_phased_dev: 'noleko.fazni_razvoj',

@@ -12,14 +12,14 @@ import { publicUrl } from '../utils/appConfig';
  */
 export type OverviewView = 'roles' | 'users' | 'cameras';
 
-interface Col { header: string; width: number; center?: boolean }
-type Cell = string | number | { text: string; link: string };
-interface Section { title: string; cols: Col[]; rows: Cell[][] }
+export interface Col { header: string; width: number; center?: boolean }
+export type Cell = string | number | { text: string; link: string };
+export interface Section { title: string; cols: Col[]; rows: Cell[][] }
 
 /** Najviše pojedinačnih listova u jednom izvozu (više listova je nepregledno) */
 export const MAX_TABS = 80;
 
-const clean = (v: unknown, max = 32000): string => String(v ?? '').replace(/[\r\n]+/g, ' ').slice(0, max);
+export const clean = (v: unknown, max = 32000): string => String(v ?? '').replace(/[\r\n]+/g, ' ').slice(0, max);
 const yn = (v: boolean) => (v ? 'Da' : 'Ne');
 const FONT = 'Segoe UI';
 const fill = (argb: string): ExcelJS.Fill => ({ type: 'pattern', pattern: 'solid', fgColor: { argb } });
@@ -94,7 +94,7 @@ function applyWidths(ws: ExcelJS.Worksheet, minWidths: number[], contentLens: nu
 }
 
 /** Jedna tabela po listu: pregled i zajedničke tabele */
-function addSheet(wb: ExcelJS.Workbook, logoId: number | null, name: string, title: string, subtitle: string, cols: Col[], rows: Cell[][]) {
+export function addSheet(wb: ExcelJS.Workbook, logoId: number | null, name: string, title: string, subtitle: string, cols: Col[], rows: Cell[][]) {
   const ws = wb.addWorksheet(name, { views: [{ state: 'frozen', xSplit: 0, ySplit: 4, showGridLines: true }] });
   band(ws, wb, logoId, cols.length, title, subtitle);
   ws.addRow([]).height = 8;
@@ -106,7 +106,7 @@ function addSheet(wb: ExcelJS.Workbook, logoId: number | null, name: string, tit
 }
 
 /** List jedne stavke: više zasebnih tabela jedna ispod druge */
-function addEntitySheet(wb: ExcelJS.Workbook, logoId: number | null, name: string, title: string, subtitle: string, sections: Section[]) {
+export function addEntitySheet(wb: ExcelJS.Workbook, logoId: number | null, name: string, title: string, subtitle: string, sections: Section[]) {
   const maxCols = Math.max(...sections.map(s => s.cols.length));
   const ws = wb.addWorksheet(name, { views: [{ state: 'frozen', xSplit: 0, ySplit: 3, showGridLines: true }] });
   band(ws, wb, logoId, maxCols, title, subtitle);

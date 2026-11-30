@@ -333,7 +333,8 @@
         onOpenRecordings: (cam) => {
           if (C.isFullscreen()) C.toggleFullscreen($('mon-stage'));
           if (typeof window.openCameraLiveModal === 'function') {
-            window.openCameraLiveModal(cam.ip, C.cameraLabel(cam), cam.recorder || '');
+            const tab = activeTab();
+            window.openCameraLiveModal(cam.ip, C.cameraLabel(cam), cam.recorder || '', { source: 'Monitoring' + (tab && tab.name ? ': ' + tab.name : '') });
           }
         }
       });
