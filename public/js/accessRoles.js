@@ -712,7 +712,7 @@
     const liveCov = cameraCovered(c.id, 'live');
     const pbCov = cameraCovered(c.id, 'playback');
     return `<div class="ar-row ar-cam-row">
-      <div class="ar-row-main"><i data-lucide="camera"></i><span>${esc(c.name)}</span><span class="ar-row-sub">${esc(c.position || '')} · ${esc(c.ip)}</span></div>
+      <div class="ar-row-main"><i data-lucide="camera"></i><span>${window.camLinkHtml(c.id, esc(c.name))}</span><span class="ar-row-sub">${esc(c.position || '')} · ${esc(c.ip)}</span></div>
       <div class="ar-togs">${togHtml('camera', c.id, 'live', liveCov)}${togHtml('camera', c.id, 'playback', pbCov)}</div>
     </div>`;
   }
@@ -977,7 +977,7 @@
       const live = d.cameras.filter(c => c.live).length;
       const pb = d.cameras.filter(c => c.playback).length;
       const camRows = d.cameras.map(c => `<tr>
-        <td style="font-weight:600; color:#fff;">${esc(c.name)}</td>
+        <td style="font-weight:600; color:#fff;">${window.camLinkHtml(c.id, esc(c.name))}</td>
         <td style="font-size:0.76rem; color:#94a3b8;">${esc(c.recorder)} · ${esc(c.position)}</td>
         <td style="font-family:var(--font-mono); font-size:0.74rem;">${esc(c.ip)}</td>
         <td><span class="ar-rights"><span class="ar-right-badge ${c.live ? 'on' : 'off'}">Uživo</span><span class="ar-right-badge ${c.playback ? 'on' : 'off'}">Snimci</span></span></td>

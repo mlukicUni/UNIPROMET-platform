@@ -428,6 +428,7 @@ async function startServer() {
   console.log('======================================================\n');
 
   // Korišćenje kamera: beleženje sesija gledanja (radi i kad su zakazani servisi isključeni)
+  import('./services/clipExportService').then(({ initClipExports }) => initClipExports()).catch(err => console.warn('[Izvoz isečaka] Pokretanje nije uspelo:', err?.message || err));
   import('./services/cameraUsageService').then(({ initUsageTracking }) => initUsageTracking()).catch(err => console.warn('[Korišćenje kamera] Pokretanje nije uspelo:', err?.message || err));
 
   // Initialize unified automated background scheduler (SQLite integration).

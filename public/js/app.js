@@ -9822,6 +9822,7 @@ function openClipExportModal() {
 
   modal.style.display = 'flex';
   if (window.lucide) window.lucide.createIcons();
+  loadClipCaps().then(() => refreshClipJobs());
 }
 
 let clipProgressInterval = null;
@@ -9899,7 +9900,159 @@ function applyClipPreset(spanSec) {
   updateClipDuration();
 }
 
-function triggerClipDownload() {
+/* ---------- Brzi izvoz isečaka (red čekanja na serveru, ISAPI + ffmpeg) ---------- */
+let clipCaps = null;
+let clipPollTimer = null;
+const clipWatch = new Set();   // izvozi pokrenuti u ovom pregledaču: po završetku se sami preuzimaju
+let clipTrackedId = null;
+
+async function loadClipCaps() {
+  if (clipCaps) return clipCaps;
+  try {
+    const r = await fetch('/api/clips/capabilities');
+    const d = await r.json();
+    clipCaps = d && d.success ? d : { fast: false };
+  } catch (e) { clipCaps = { fast: false }; }
+  document.querySelectorAll('.clip-preset-long').forEach(b => { b.style.display = clipCaps.fast ? '' : 'none'; });
+  const t = document.getElementById('clip-modal-note-text');
+  if (t && clipCaps.fast) {
+    t.textContent = `Brzi izvoz: isečak se preuzima sa snimača brzinom mreže i pretvara u MP4 (do ${clipCaps.maxMinutes} min). Izvoz radi u pozadini, prozor možete zatvoriti; gotov fajl stoji 24 h u listi „Moji izvozi“. Kratki isečci pri kraju velikog fajla na snimaču preuzimaju se u realnom vremenu, jer je to brže.`;
+  }
+  return clipCaps;
+}
+
+const clipMb = (b) => `${(b / 1048576).toFixed(b >= 1e8 ? 0 : 1)} MB`;
+
+function renderClipJobs(items) {
+  const wrap = document.getElementById('clip-jobs-wrap');
+  const list = document.getElementById('clip-jobs-list');
+  if (!wrap || !list) return;
+  const shown = (items || []).slice(0, 8);
+  wrap.style.display = shown.length ? 'block' : 'none';
+  const hm = (iso) => String(iso || '').slice(11, 19);
+  list.innerHTML = shown.map(j => {
+    let state = '';
+    let actions = '';
+    if (j.status === 'queued') state = '<span class="clip-job-state">Na čekanju</span>';
+    else if (j.status === 'running') {
+      const pct = j.bytesTotal ? Math.min(99, Math.round(j.bytesDone / j.bytesTotal * 100)) : 0;
+      state = `<span class="clip-job-state">Preuzimanje ${clipMb(j.bytesDone)} / ~${clipMb(j.bytesTotal)} (${pct}%)</span><div class="clip-job-bar"><div style="width:${pct}%"></div></div>`;
+    } else if (j.status === 'done') {
+      state = `<span class="clip-job-state ok">Gotovo · ${clipMb(j.fileSize)}</span>`;
+      actions = `<button type="button" class="btn-table-action" data-clip-dl="${escapeHtml(j.id)}" title="Preuzmi MP4"><i data-lucide="download"></i></button>`;
+    } else if (j.status === 'error') state = `<span class="clip-job-state err" title="${escapeHtml(j.error)}">Greška: ${escapeHtml(j.error || 'nepoznata')}</span>`;
+    else if (j.status === 'canceled') state = '<span class="clip-job-state">Otkazano</span>';
+    else state = '<span class="clip-job-state">Isteklo (fajl je obrisan posle 24 h)</span>';
+    const cancel = (j.status === 'queued' || j.status === 'running')
+      ? `<button type="button" class="btn-table-action" data-clip-del="${escapeHtml(j.id)}" title="Otkaži"><i data-lucide="x"></i></button>`
+      : `<button type="button" class="btn-table-action" data-clip-del="${escapeHtml(j.id)}" title="Ukloni"><i data-lucide="trash-2"></i></button>`;
+    return `<div class="clip-job"><div class="clip-job-main"><b>${escapeHtml(j.cameraName || j.cameraIp)}</b><small>${escapeHtml(j.startTime.slice(0, 10))} ${escapeHtml(hm(j.startTime))} – ${escapeHtml(hm(j.endTime))}</small>${state}${j.note ? `<small class="clip-job-note">${escapeHtml(j.note)}</small>` : ''}</div><div class="clip-job-actions">${actions}${cancel}</div></div>`;
+  }).join('');
+  if (window.lucide) window.lucide.createIcons();
+
+  // Izvoz koji je upravo pokrenut u ovom prozoru: traka napretka iznad liste
+  const t = shown.find(j => j.id === clipTrackedId);
+  const progress = document.getElementById('clip-download-progress');
+  const bar = document.getElementById('clip-progress-bar');
+  const text = document.getElementById('clip-download-status-text');
+  const sub = document.getElementById('clip-progress-countdown');
+  if (t && progress) {
+    if (t.status === 'running' || t.status === 'queued') {
+      const pct = t.bytesTotal ? Math.min(99, Math.round(t.bytesDone / t.bytesTotal * 100)) : 3;
+      progress.style.display = 'block';
+      if (bar) bar.style.width = `${Math.max(3, pct)}%`;
+      if (text) text.textContent = t.status === 'queued' ? 'Izvoz čeka na red...' : 'Preuzimanje isečka sa snimača...';
+      if (sub) sub.textContent = t.status === 'queued' ? 'Prethodni izvoz sa istog snimača je u toku.' : `${clipMb(t.bytesDone)} od ~${clipMb(t.bytesTotal)}. Prozor možete zatvoriti, izvoz se nastavlja.`;
+    } else {
+      progress.style.display = 'none';
+      const startBtn = document.getElementById('btn-start-clip-download');
+      if (startBtn) startBtn.disabled = false;
+      clipTrackedId = null;
+    }
+  }
+}
+
+async function refreshClipJobs() {
+  try {
+    const r = await fetch('/api/clips');
+    const d = await r.json();
+    if (!d || !d.success) return;
+    renderClipJobs(d.items);
+    for (const j of d.items) {
+      if (clipWatch.has(j.id) && j.status === 'done') {
+        clipWatch.delete(j.id);
+        showToast('✓ Isečak je spreman, preuzimanje počinje.', 'success');
+        const a = document.createElement('a');
+        a.href = `/api/clips/${encodeURIComponent(j.id)}/file`;
+        a.style.display = 'none';
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+      } else if (clipWatch.has(j.id) && (j.status === 'error' || j.status === 'canceled')) {
+        clipWatch.delete(j.id);
+        if (j.status === 'error') showToast(`Izvoz isečka nije uspeo: ${j.error}`, 'error');
+      }
+    }
+    const active = d.items.some(j => j.status === 'queued' || j.status === 'running');
+    if (clipPollTimer) { clearTimeout(clipPollTimer); clipPollTimer = null; }
+    if (active) clipPollTimer = setTimeout(refreshClipJobs, 1500);
+  } catch (e) { /* mreža: pokušaće se ponovo pri sledećem otvaranju */ }
+}
+
+/** Vraća 'legacy' kada treba koristiti stari izvoz (reprodukcija u realnom vremenu), inače pokreće brzi izvoz */
+async function startFastClipExport(startTimeIso, endTimeIso, fromVal, toVal) {
+  const startBtn = document.getElementById('btn-start-clip-download');
+  const progress = document.getElementById('clip-download-progress');
+  const text = document.getElementById('clip-download-status-text');
+  const sub = document.getElementById('clip-progress-countdown');
+  const bar = document.getElementById('clip-progress-bar');
+  if (startBtn) startBtn.disabled = true;
+  if (progress) progress.style.display = 'block';
+  if (bar) bar.style.width = '3%';
+  if (text) text.textContent = 'Provera snimača...';
+  if (sub) sub.textContent = 'Traži se snimak za izabrani period.';
+  try {
+    const r = await fetch('/api/clips/export', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ip: currentLiveCamIp, startTime: startTimeIso, endTime: endTimeIso }) });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok || !d.success) {
+      showToast(d.error || 'Izvoz isečka nije uspeo.', 'error');
+      if (progress) progress.style.display = 'none';
+      if (startBtn) startBtn.disabled = false;
+      return 'error';
+    }
+    if (d.method === 'legacy') return 'legacy';
+    clipTrackedId = d.job.id;
+    clipWatch.add(d.job.id);
+    showToast(`✓ Izvoz isečka (${fromVal} - ${toVal}) je pokrenut. Procena: ~${Math.max(5, d.estSeconds)} s.`, 'info');
+    await refreshClipJobs();
+    return 'fast';
+  } catch (e) {
+    showToast('Greška mrežnog prenosa.', 'error');
+    if (progress) progress.style.display = 'none';
+    if (startBtn) startBtn.disabled = false;
+    return 'error';
+  }
+}
+
+document.addEventListener('click', async (e) => {
+  const dl = e.target.closest && e.target.closest('[data-clip-dl]');
+  const del = e.target.closest && e.target.closest('[data-clip-del]');
+  if (dl) {
+    const a = document.createElement('a');
+    a.href = `/api/clips/${encodeURIComponent(dl.getAttribute('data-clip-dl'))}/file`;
+    a.style.display = 'none';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+  } else if (del) {
+    const id = del.getAttribute('data-clip-del');
+    clipWatch.delete(id);
+    try { await fetch(`/api/clips/${encodeURIComponent(id)}`, { method: 'DELETE' }); } catch (err) { /* ostaje u listi */ }
+    refreshClipJobs();
+  }
+});
+
+async function triggerClipDownload() {
   if (!currentLiveCamIp) {
     showToast('Nije izabrana kamera', 'error');
     return;
@@ -9927,8 +10080,9 @@ function triggerClipDownload() {
   }
 
   const diffSec = toSec - fromSec;
-  if (diffSec > 1800) {
-    showToast('Maksimalna dužina jednog isečka je 30 minuta.', 'warning');
+  const limitSec = (clipCaps && clipCaps.fast) ? clipCaps.maxMinutes * 60 : 1800;
+  if (diffSec > limitSec) {
+    showToast(`Maksimalna dužina jednog isečka je ${Math.round(limitSec / 60)} minuta.`, 'warning');
     return;
   }
 
@@ -9940,6 +10094,12 @@ function triggerClipDownload() {
 
   const startTimeIso = `${dateVal}T${padTime(fromVal)}Z`;
   const endTimeIso = `${dateVal}T${padTime(toVal)}Z`;
+
+  // Brzi izvoz (ISAPI + ffmpeg): server bira način; ako nije dostupan ili se ne isplati, ide stari način ispod
+  if (clipCaps && clipCaps.fast) {
+    const ok = await startFastClipExport(startTimeIso, endTimeIso, fromVal, toVal);
+    if (ok !== 'legacy') return;
+  }
 
   const downloadUrl = `/api/cameras/${encodeURIComponent(currentLiveCamIp)}/download-clip?startTime=${encodeURIComponent(startTimeIso)}&endTime=${encodeURIComponent(endTimeIso)}`;
 

@@ -159,6 +159,13 @@ const RULES: Rule[] = [
     spec: { custom: ({ access, params }) => canAccessCameraIp(access, params.ip, 'playback') }
   },
 
+  // Brzi izvoz isečaka (ISAPI + ffmpeg): pokretanje traži pravo na snimke te kamere; ostalo je lično (svako vidi samo svoje izvoze)
+  { m: 'POST', p: '/clips/export', spec: { custom: ({ access, req }) => canAccessCameraIp(access, String(req.body?.ip || ''), 'playback') } },
+  { m: 'GET', p: '/clips/capabilities', spec: { custom: ({ access }) => hasVideoContext(access) } },
+  { m: 'GET', p: '/clips', spec: { custom: ({ access }) => hasVideoContext(access) } },
+  { m: '*', p: '/clips/:id', spec: { custom: ({ access }) => hasVideoContext(access) } },
+  { m: 'GET', p: '/clips/:id/file', spec: { custom: ({ access }) => hasVideoContext(access) } },
+
   /* ---------- Monitoring (lični tabovi; pregled stranice je dovoljan i za izmenu sopstvenih tabova) ---------- */
   { m: '*', p: '/monitoring/**', spec: { key: 'video.monitoring', level: 'view' } },
 
