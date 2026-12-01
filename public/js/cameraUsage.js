@@ -407,7 +407,7 @@
       <div class="cu-grid2">
         <div class="cu-panel">
           <h6>Najgledanije kamere</h6>
-          ${d.topCameras.length ? d.topCameras.map(c => `<div class="cu-row"><span class="cu-ellipsis" title="${esc(c.name)} · ${esc(c.location)}">${esc(c.name)}<small>${esc(c.location)}</small></span>${bar(c.seconds, maxCam)}<b>${fmtDur(c.seconds)}</b><small>${c.users} kor.</small></div>`).join('') : '<div class="ar-tree-empty">—</div>'}
+          ${d.topCameras.length ? d.topCameras.map(c => `<div class="cu-row"><span class="cu-ellipsis" title="${esc(c.name)} · ${esc(c.location)}">${window.camLinkHtml(c.id, esc(c.name))}<small>${esc(c.location)}</small></span>${bar(c.seconds, maxCam)}<b>${fmtDur(c.seconds)}</b><small>${c.users} kor.</small></div>`).join('') : '<div class="ar-tree-empty">—</div>'}
         </div>
         <div class="cu-panel">
           <h6>Najaktivniji korisnici</h6>
@@ -440,7 +440,7 @@
     return `<div class="inv-table-wrapper"><table class="inv-camera-table cu-table"><thead><tr><th>KAMERA</th><th>LOKACIJA / SNIMAČ</th>${modeHeads()}<th class="n">UKUPNO</th><th class="n">KORISNIKA</th><th>POSLEDNJE</th></tr></thead><tbody>${rows.map(r => {
       const key = `c:${r.id}`;
       const open = S.open.has(key);
-      return `<tr class="${r.seconds ? '' : 'cu-never'}"><td><div class="ar-role-name" data-cu-toggle="${esc(key)}"><i data-lucide="${open ? 'chevron-down' : 'chevron-right'}"></i><span>${esc(r.name)}<div class="cu-sub">${esc(r.ip)}</div></span></div></td>
+      return `<tr class="${r.seconds ? '' : 'cu-never'}"><td><div class="ar-role-name" data-cu-toggle="${esc(key)}"><i data-lucide="${open ? 'chevron-down' : 'chevron-right'}"></i><span>${window.camLinkHtml(r.id, esc(r.name))}<div class="cu-sub">${esc(r.ip)}</div></span></div></td>
         <td>${esc(r.location || '—')}<div class="cu-sub">${esc(r.recorder)}</div></td>${modeCells(r)}
         <td class="n">${r.seconds ? `<b>${fmtDur(r.seconds)}</b>` : '<span class="ar-tag ar-tag-warn">niko ne gleda</span>'}</td><td class="n">${r.users}</td><td>${fmtTime(r.last_seen)}</td></tr>
         ${open ? `<tr class="cu-detail"><td colspan="${colSpan() + 3}" data-cu-detail="${esc(key)}"><span class="text-dim text-xs">Učitavanje...</span></td></tr>` : ''}`;
@@ -457,7 +457,7 @@
       if (key.startsWith('u:')) {
         const d = await api(`${API}/users/detail?${queryString({ key: key.slice(2) }, { noSel: true })}`);
         cell.innerHTML = `<div class="cu-grid2">
-          <div><h6>Kamere</h6>${table(['KAMERA', 'POJEDINAČNO', 'TAB', 'SNIMCI', 'UKUPNO', 'SESIJA'], d.cameras.map(c => [`${esc(c.name)}<div class="cu-sub">${esc(c.location)}</div>`, fmtDur(c.single_sec), fmtDur(c.tab_sec), fmtDur(c.playback_sec), `<b>${fmtDur(c.seconds)}</b>`, c.sessions]))}</div>
+          <div><h6>Kamere</h6>${table(['KAMERA', 'POJEDINAČNO', 'TAB', 'SNIMCI', 'UKUPNO', 'SESIJA'], d.cameras.map(c => [`${window.camLinkHtml(c.id, esc(c.name))}<div class="cu-sub">${esc(c.location)}</div>`, fmtDur(c.single_sec), fmtDur(c.tab_sec), fmtDur(c.playback_sec), `<b>${fmtDur(c.seconds)}</b>`, c.sessions]))}</div>
           <div><h6>Po danima</h6>${table(['DAN', 'UKUPNO', 'SESIJA', 'KAMERA'], d.days.map(x => [esc(x.day), `<b>${fmtDur(x.seconds)}</b>`, x.sessions, x.cameras]))}</div></div>
           <div class="cu-linkrow"><button type="button" class="btn-dark-outline-sm" data-cu-goto-sessions="${esc(key.slice(2))}"><i data-lucide="list"></i><span>Sve sesije ovog korisnika</span></button></div>`;
       } else {
@@ -490,7 +490,7 @@
     if (!items.length) return '<div class="ar-tree-empty">Nema sesija za izabrane filtere.</div>';
     return `<div class="inv-table-wrapper"><table class="inv-camera-table cu-table"><thead><tr><th>KORISNIK</th><th>KAMERA</th><th>NAČIN</th><th>IZVOR</th><th>POČETAK</th><th>KRAJ</th><th class="n">TRAJANJE</th></tr></thead><tbody>${items.map(s => `
       <tr><td>${esc(s.user_name || s.user_email)}<div class="cu-sub">${esc(s.client_ip || '')}</div></td>
-      <td>${esc(s.camera_name)}<div class="cu-sub">${esc(s.location)}${s.recorder ? ' · ' + esc(s.recorder) : ''}</div></td>
+      <td>${window.camLinkHtml(s.camera_id, esc(s.camera_name))}<div class="cu-sub">${esc(s.location)}${s.recorder ? ' · ' + esc(s.recorder) : ''}</div></td>
       <td><span class="cu-modetag m-${esc(s.mode)}">${esc(MODE_LABEL[s.mode] || s.mode)}</span>${s.quality === 'main' ? ' <span class="cu-sub">HD</span>' : ''}</td>
       <td class="cu-src">${esc(s.source || '—')}</td><td>${fmtTime(s.started_at)}</td>
       <td>${s.ended_at ? fmtHm(s.ended_at) : '<span class="cu-live-tag">uživo</span>'}</td><td class="n"><b>${fmtDur(s.duration_sec)}</b></td></tr>`).join('')}</tbody></table></div>
@@ -576,13 +576,13 @@
     const groups = new Map();
     list.forEach(s => {
       const k = byUser ? s.userKey : s.cameraIp;
-      if (!groups.has(k)) groups.set(k, { head: byUser ? s.userName : s.cameraName, sub: byUser ? s.userEmail : `${s.location}${s.recorder ? ' · ' + s.recorder : ''}`, items: [] });
+      if (!groups.has(k)) groups.set(k, { headHtml: byUser ? esc(s.userName) : window.camLinkHtml(s.cameraId, esc(s.cameraName)), sub: byUser ? s.userEmail : `${s.location}${s.recorder ? ' · ' + s.recorder : ''}`, items: [] });
       groups.get(k).items.push(s);
     });
     host.innerHTML = [...groups.values()].sort((a, b) => b.items.length - a.items.length).map(g => `
-      <div class="cu-lgroup"><div class="cu-lhead"><b>${esc(g.head)}</b><span>${esc(g.sub)}</span><em>${g.items.length}</em></div>
+      <div class="cu-lgroup"><div class="cu-lhead"><b>${g.headHtml}</b><span>${esc(g.sub)}</span><em>${g.items.length}</em></div>
       ${g.items.map(s => `<div class="cu-lrow"><span class="cu-modetag m-${esc(s.mode)}">${esc(MODE_LABEL[s.mode] || s.mode)}</span>
-        <span class="cu-lmain">${esc(byUser ? s.cameraName : s.userName)}<small>${esc(byUser ? s.location : s.userEmail)}</small></span>
+        <span class="cu-lmain">${byUser ? window.camLinkHtml(s.cameraId, esc(s.cameraName)) : esc(s.userName)}<small>${esc(byUser ? s.location : s.userEmail)}</small></span>
         <span class="cu-lsrc">${esc(s.source || '')}${s.quality === 'main' ? ' · HD' : ''}</span><span class="cu-ltime">od ${fmtHm(s.startedAt)} · ${fmtDur(s.seconds)}</span></div>`).join('')}</div>`).join('');
   }
 

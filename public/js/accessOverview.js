@@ -414,7 +414,7 @@ const matches = (blob, q) => { const t = tokens(q); return t.every(w => blob.inc
       <div class="ar-ov-loc"><b>${esc(loc)}</b> <span class="text-dim">(${items.length})</span></div>
       <div class="ar-ov-cams">${items.map(({ it, c }) => `
         <span class="ar-ov-cam" title="${esc(c ? `${c.name} · ${c.ip} · ${c.recorder}` : it.id)}${extra ? esc(extra(it)) : ''}">
-          <i data-lucide="camera"></i><span>${esc(camLabel(c))}</span>${flags(it)}
+          <i data-lucide="camera"></i><span>${window.camLinkHtml(c && c.id, esc(camLabel(c)))}</span>${flags(it)}
         </span>`).join('')}</div>`).join('');
   }
 
@@ -455,7 +455,7 @@ const matches = (blob, q) => { const t = tokens(q); return t.every(w => blob.inc
     const more = open ? 0 : sorted.length - shown.length;
     const tip = (c) => { const cam = D.cam.get(c.id); return `${cam ? cam.location + ' · ' + cam.ip : ''} · ${c.live ? 'uživo' : ''}${c.live && c.playback ? ' i ' : ''}${c.playback ? 'snimci' : ''}`; };
     if (open) return `<span class="text-dim text-xs">Sve kamere su ispod (${sorted.length})</span>`;
-    return `<div class="ar-chip-row">${shown.map(c => `<span class="ar-pill" title="${esc(tip(c))}">${esc(camLabel(D.cam.get(c.id)))}</span>`).join('')}${more > 0 ? `<span class="ar-pill is-more" data-ov-toggle="${esc(u.key)}" title="Prikaži sve kamere">+${more} više</span>` : ''}</div>`;
+    return `<div class="ar-chip-row">${shown.map(c => `<span class="ar-pill" title="${esc(tip(c))}">${window.camLinkHtml(c.id, esc(camLabel(D.cam.get(c.id))), tip(c))}</span>`).join('')}${more > 0 ? `<span class="ar-pill is-more" data-ov-toggle="${esc(u.key)}" title="Prikaži sve kamere">+${more} više</span>` : ''}</div>`;
   }
 
   function renderUsers(rows, tab) {
@@ -492,7 +492,7 @@ const matches = (blob, q) => { const t = tokens(q); return t.every(w => blob.inc
       const open = V[tab].open.has(c.id);
       const noAccess = c.roles.every(r => r.superAdmin);
       const main = `<tr>
-        ${rowToggleCell(tab, c.id, `${esc(camLabel(c))}<div class="ar-ov-sub">${esc(c.ip)}${c.type ? ' · ' + esc(c.type) : ''}</div>`)}
+        ${rowToggleCell(tab, c.id, `${window.camLinkHtml(c.id, esc(camLabel(c)))}<div class="ar-ov-sub">${esc(c.ip)}${c.type ? ' · ' + esc(c.type) : ''}</div>`)}
         <td>${esc(c.location || '—')}<div class="ar-ov-sub">${esc(c.recorder || '')}</div></td>
         <td>${noAccess ? '<span class="ar-tag ar-tag-warn">samo Super admini</span>' : chips(c.roles.map(r => ({ text: r.name, title: `${r.live ? 'uživo' : ''}${r.live && r.playback ? ' i ' : ''}${r.playback ? 'snimci' : ''}` })), 'is-role', 3)}</td>
         <td>${chips(c.adGroups, '', 3)}</td>
