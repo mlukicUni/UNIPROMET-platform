@@ -13,6 +13,15 @@ Verzija se vidi na platformi (bočna traka i Kontrolna tabla → informacije o s
 
 ## [Neobjavljeno]
 
+## [1.3.31] - 2026-12-08
+
+- Kamerne dozvole: posebno pravo „Preuzimanje“ odvojeno od „Snimci“ (VIDEO NADZOR → Dozvole za pristup)
+  - Uz svako pravilo (sve kamere / snimač / pojedinačna kamera) sada postoje tri prekidača: Uživo, Snimci i Preuzimanje. Moguće je dati samo pregled snimaka bez preuzimanja isečka; Preuzimanje važi samo uz Snimci (uključivanje preuzimanja uključuje i snimke, a gašenje snimaka gasi preuzimanje)
+  - Postojeće dozvole zadržavaju preuzimanje (migracija ne menja ničiji trenutni pristup); ograničenje se podešava ručno po dozvoli
+  - Server odbija izvoz isečka („Preuzmi isečak“, brzi izvoz i stari izvoz) i otvaranje adresa stream.mp4/stream.m3u8 za snimke bez prava Preuzimanje; pregled snimaka u pregledaču radi kao do sada. Dugme „Preuzmi isečak“ se kod korisnika bez prava ne prikazuje
+  - Dodavanje kamere u dozvolu (dugme štita u listi kamera) ima i izbor Preuzimanje; pregledi dozvola (po dozvolama, korisnicima i kamerama), filteri („Ima preuzimanje“, „Snimci bez preuzimanja“) i Excel izvoz imaju kolonu Preuzimanje
+  - Napomena: ovo sprečava preuzimanje preko platforme; snimanje ekrana ne može da se spreči
+
 ## [1.3.30] - 2026-12-01
 - Brži izvoz isečaka snimaka (Lista kamera → Snimci → Preuzmi isečak). Snimač se sada čita preko ISAPI preuzimanja brzinom mreže (2 minuta snimka za oko 12 s umesto 2 minuta), a **ffmpeg** seče traženi period i pravi MP4 bez ponovnog kodiranja (H.265 dobija oznaku `hvc1` da ga otvore Windows i Apple plejeri). Najduži isečak je 240 min (ranije 30). Period preko više fajlova snimača se spaja, a praznine bez snimka se navode u beleški. Izvoz radi u pozadini u redu čekanja (najviše 1 po snimaču i 3 ukupno), prozor može da se zatvori, napredak se vidi u listi „Moji izvozi“, gotov fajl se sam preuzima i stoji 24 h. Server sam bira način: kratak isečak pri kraju velikog fajla na snimaču i dalje ide starim načinom (reprodukcija u realnom vremenu) jer je brži; isto važi ako ffmpeg nije instaliran ili snimač ne odgovara. Zahteva ffmpeg na serveru (Linux: `sudo apt install ffmpeg`; dev Windows: `bin/ffmpeg.exe`, nije u repozitorijumu). Nova tabela `clip_exports` nastaje sama; privremeni fajlovi su u `data/clip_exports/`. Podešavanja (neobavezno, u `.env`): `FFMPEG_PATH`, `CLIP_MAX_MINUTES`, `CLIP_KEEP_HOURS`. Prava kao do sada (snimci te kamere), svako vidi samo svoje izvoze, upis u Evidenciju `camera.clip`.
 - Naziv kamere je veza ka pregledu te kamere (`/kamera/<id>`, ista kao u Excel izvozima) i otvara se u novom tabu. Važi u VIDEO NADZOR → Dozvole za pristup (pregledi po dozvolama, korisnicima i kamerama, editor dozvole, Proveri korisnika) i u Korišćenje kamera (pregled, po korisniku, po kameri, dnevnik sesija, spisak „uživo“). Klik na naziv ne otvara i ne zatvara red u tabeli. Samo prikaz, bez izmena na serveru i u bazi.
