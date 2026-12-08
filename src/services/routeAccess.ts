@@ -156,11 +156,11 @@ const RULES: Rule[] = [
   { m: 'POST', p: '/cameras/:ip/stop-playback', spec: { custom: ({ access, params }) => canAccessCameraIp(access, params.ip, 'playback') } },
   {
     m: 'GET', p: '/cameras/:ip/download-clip', audit: 'camera.clip',
-    spec: { custom: ({ access, params }) => canAccessCameraIp(access, params.ip, 'playback') }
+    spec: { custom: ({ access, params }) => canAccessCameraIp(access, params.ip, 'download') }
   },
 
-  // Brzi izvoz isečaka (ISAPI + ffmpeg): pokretanje traži pravo na snimke te kamere; ostalo je lično (svako vidi samo svoje izvoze)
-  { m: 'POST', p: '/clips/export', spec: { custom: ({ access, req }) => canAccessCameraIp(access, String(req.body?.ip || ''), 'playback') } },
+  // Brzi izvoz isečaka (ISAPI + ffmpeg): pokretanje traži pravo „Preuzimanje“ za tu kameru (odvojeno od pregleda snimaka); ostalo je lično (svako vidi samo svoje izvoze)
+  { m: 'POST', p: '/clips/export', spec: { custom: ({ access, req }) => canAccessCameraIp(access, String(req.body?.ip || ''), 'download') } },
   { m: 'GET', p: '/clips/capabilities', spec: { custom: ({ access }) => hasVideoContext(access) } },
   { m: 'GET', p: '/clips', spec: { custom: ({ access }) => hasVideoContext(access) } },
   { m: '*', p: '/clips/:id', spec: { custom: ({ access }) => hasVideoContext(access) } },
@@ -343,6 +343,8 @@ function hasVideoContext(access: EffectiveAccess): boolean {
 }
 
 const GATEWAY_ALLOWED_PATHS = new Set(['/ws', '/stream.mp4', '/frame.jpeg', '/frame.mp4', '/webrtc', '/stream.m3u8']);
+// Adrese koje pregledač može da sačuva kao fajl: za snimke traže pravo „Preuzimanje“ (pregled ide preko /ws i /webrtc)
+const GATEWAY_DOWNLOADABLE_PATHS = new Set(['/stream.mp4', '/stream.m3u8']);
 const STREAM_NAME_RE = /^(cam|playback|export)_(\d{1,3}(?:_\d{1,3}){3})(?:~ch(\d{1,3}))?(?:_(?:sub|main))?(?:_\d+)?$/;
 
 /**
@@ -359,7 +361,7 @@ export function checkVideoGatewayAccess(access: EffectiveAccess, subPath: string
     if (!m) return false;
     // Analogni kanal na snimaču: oznaka kamere je "<IP snimača>~ch<kanal>"
     const ip = m[2].replace(/_/g, '.') + (m[3] ? `~ch${m[3]}` : '');
-    const kind = m[1] === 'cam' ? 'live' : 'playback';
+    const kind = m[1] === 'cam' ? 'live' : (m[1] === 'export' || GATEWAY_DOWNLOADABLE_PATHS.has(clean)) ? 'download' : 'playback';
     if (!canAccessCameraIp(access, ip, kind)) return false;
   }
   return true;

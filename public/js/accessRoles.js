@@ -579,9 +579,9 @@
 
   /* ---------------------------- KAMERE (stablo) ---------------------------- */
   function buildCamState(rules) {
-    const st = { all: { live: false, playback: false }, recorder: new Map(), camera: new Map() };
+    const st = { all: { live: false, playback: false, download: false }, recorder: new Map(), camera: new Map() };
     for (const r of rules) {
-      const v = { live: !!r.canLive, playback: !!r.canPlayback };
+      const v = { live: !!r.canLive, playback: !!r.canPlayback, download: !!r.canPlayback && r.canDownload !== false };
       if (r.scope === 'all') st.all = v;
       else if (st[r.scope]) st[r.scope].set(r.targetId, v);
     }
@@ -590,10 +590,10 @@
 
   function camStateToRules(st) {
     const rules = [];
-    if (st.all.live || st.all.playback) rules.push({ scope: 'all', targetId: '', canLive: st.all.live, canPlayback: st.all.playback });
+    if (st.all.live || st.all.playback) rules.push({ scope: 'all', targetId: '', canLive: st.all.live, canPlayback: st.all.playback, canDownload: st.all.playback && st.all.download });
     for (const scope of ['recorder', 'camera']) {
       for (const [id, v] of st[scope]) {
-        if (v.live || v.playback) rules.push({ scope, targetId: id, canLive: v.live, canPlayback: v.playback });
+        if (v.live || v.playback) rules.push({ scope, targetId: id, canLive: v.live, canPlayback: v.playback, canDownload: v.playback && v.download });
       }
     }
     return rules;
@@ -602,13 +602,16 @@
   function getFlag(scope, id) {
     const st = S.editor.cam;
     if (scope === 'all') return st.all;
-    return st[scope].get(id) || { live: false, playback: false };
+    return st[scope].get(id) || { live: false, playback: false, download: false };
   }
 
   function setFlag(scope, id, kind, val) {
     const st = S.editor.cam;
     const cur = Object.assign({}, getFlag(scope, id));
     cur[kind] = val;
+    // Preuzimanje važi samo uz Snimci: uključivanje preuzimanja uključuje i snimke, a gašenje snimaka gasi preuzimanje
+    if (kind === 'download' && val) cur.playback = true;
+    if (kind === 'playback') cur.download = !!val;
     if (scope === 'all') st.all = cur;
     else if (!cur.live && !cur.playback) st[scope].delete(id);
     else st[scope].set(id, cur);
@@ -633,9 +636,9 @@
   function togHtml(scope, id, kind, inheritedOn) {
     const own = getFlag(scope, id)[kind];
     const cls = own ? 'on' : (inheritedOn ? 'inh' : '');
-    const label = kind === 'live' ? 'Uživo' : 'Snimci';
-    const icon = kind === 'live' ? 'radio' : 'history';
-    const title = inheritedOn && !own ? 'Pokriveno nadređenim pravilom (sve / snimač / grupa)' : (kind === 'live' ? 'Gledanje uživo' : 'Pregled snimaka i preuzimanje klipa');
+    const label = kind === 'live' ? 'Uživo' : (kind === 'download' ? 'Preuzimanje' : 'Snimci');
+    const icon = kind === 'live' ? 'radio' : (kind === 'download' ? 'download' : 'history');
+    const title = inheritedOn && !own ? 'Pokriveno nadređenim pravilom (sve / snimač / grupa)' : (kind === 'live' ? 'Gledanje uživo' : (kind === 'download' ? 'Preuzimanje isečka snimka (uključuje i pregled snimaka)' : 'Pregled snimaka'));
     return `<button type="button" class="ar-tog ${cls}" data-scope="${scope}" data-id="${esc(id)}" data-kind="${kind}" title="${esc(title)}"><i data-lucide="${icon}"></i>${label}</button>`;
   }
 
@@ -667,7 +670,7 @@
     // Sve kamere
     html += `<div class="ar-row is-head">
       <div class="ar-row-main"><i data-lucide="globe"></i><span>Sve kamere</span><span class="ar-row-sub">(${total})</span></div>
-      <div class="ar-togs">${togHtml('all', '', 'live', false)}${togHtml('all', '', 'playback', false)}</div>
+      <div class="ar-togs">${togHtml('all', '', 'live', false)}${togHtml('all', '', 'playback', false)}${togHtml('all', '', 'download', false)}</div>
     </div>`;
 
     // Snimači
@@ -688,7 +691,7 @@
           <span>${esc(r.name)}</span>
           <span class="ar-row-sub">${esc(r.location || '')} · ${r.cameras.length} kamera</span>
         </div>
-        <div class="ar-togs">${togHtml('recorder', r.id, 'live', recCovered.live)}${togHtml('recorder', r.id, 'playback', recCovered.playback)}</div>
+        <div class="ar-togs">${togHtml('recorder', r.id, 'live', recCovered.live)}${togHtml('recorder', r.id, 'playback', recCovered.playback)}${togHtml('recorder', r.id, 'download', recCovered.download)}</div>
       </div>`;
       if (open) {
         html += cams.map(c => camRowHtml(c)).join('');
@@ -711,21 +714,24 @@
   function camRowHtml(c) {
     const liveCov = cameraCovered(c.id, 'live');
     const pbCov = cameraCovered(c.id, 'playback');
+    const dlCov = cameraCovered(c.id, 'download');
     return `<div class="ar-row ar-cam-row">
       <div class="ar-row-main"><i data-lucide="camera"></i><span>${window.camLinkHtml(c.id, esc(c.name))}</span><span class="ar-row-sub">${esc(c.position || '')} · ${esc(c.ip)}</span></div>
-      <div class="ar-togs">${togHtml('camera', c.id, 'live', liveCov)}${togHtml('camera', c.id, 'playback', pbCov)}</div>
+      <div class="ar-togs">${togHtml('camera', c.id, 'live', liveCov)}${togHtml('camera', c.id, 'playback', pbCov)}${togHtml('camera', c.id, 'download', dlCov)}</div>
     </div>`;
   }
 
   function renderCamSummary() {
     let live = 0;
     let pb = 0;
+    let dl = 0;
     S.camInfo.forEach((_c, id) => {
       if (cameraEffective(id, 'live')) live++;
       if (cameraEffective(id, 'playback')) pb++;
+      if (cameraEffective(id, 'download')) dl++;
     });
     const total = S.camInfo.size;
-    $('ar-cam-summary').innerHTML = `Uživo: <b>${live}</b> / ${total} · Snimci: <b>${pb}</b> / ${total}`;
+    $('ar-cam-summary').innerHTML = `Uživo: <b>${live}</b> / ${total} · Snimci: <b>${pb}</b> / ${total} · Preuzimanje: <b>${dl}</b> / ${total}`;
   }
 
   function onCamToggle(btn) {
@@ -976,11 +982,12 @@
       // Kamere
       const live = d.cameras.filter(c => c.live).length;
       const pb = d.cameras.filter(c => c.playback).length;
+      const dlN = d.cameras.filter(c => c.download).length;
       const camRows = d.cameras.map(c => `<tr>
         <td style="font-weight:600; color:#fff;">${window.camLinkHtml(c.id, esc(c.name))}</td>
         <td style="font-size:0.76rem; color:#94a3b8;">${esc(c.recorder)} · ${esc(c.position)}</td>
         <td style="font-family:var(--font-mono); font-size:0.74rem;">${esc(c.ip)}</td>
-        <td><span class="ar-rights"><span class="ar-right-badge ${c.live ? 'on' : 'off'}">Uživo</span><span class="ar-right-badge ${c.playback ? 'on' : 'off'}">Snimci</span></span></td>
+        <td><span class="ar-rights"><span class="ar-right-badge ${c.live ? 'on' : 'off'}">Uživo</span><span class="ar-right-badge ${c.playback ? 'on' : 'off'}">Snimci</span><span class="ar-right-badge ${c.download ? 'on' : 'off'}">Preuzimanje</span></span></td>
         <td style="font-size:0.74rem; color:#94a3b8;">${esc(c.sources.join(', '))}</td>
       </tr>`).join('');
 
@@ -1004,7 +1011,7 @@
           </table></div>
         </div>
         <div class="ar-card">
-          <h6>Pristup kamerama — vidi ${d.cameras.length} od ${d.totalCameras} (uživo: ${live}, snimci: ${pb})</h6>
+          <h6>Pristup kamerama — vidi ${d.cameras.length} od ${d.totalCameras} (uživo: ${live}, snimci: ${pb}, preuzimanje: ${dlN})</h6>
           ${d.cameras.length ? `<div class="inv-table-wrapper ar-scroll-box"><table class="inv-camera-table">
             <thead><tr><th>KAMERA</th><th>SNIMAČ / POZICIJA</th><th>IP</th><th>PRAVA</th><th>IZVOR</th></tr></thead>
             <tbody>${camRows}</tbody></table></div>` : '<span class="text-dim">Nema pristup nijednoj kameri.</span>'}

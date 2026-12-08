@@ -98,12 +98,12 @@ const matches = (blob, q) => { const t = tokens(q); return t.every(w => blob.inc
     let filters = '';
     if (tab === 'ov-roles') {
       filters = select(`${p}-assign`, 'Dodela', [['', 'Sve dodele'], ['users', 'Ima korisnike'], ['groups', 'Ima AD grupe'], ['none', 'Bez dodele']]) +
-        select(`${p}-right`, 'Pravo', [['', 'Uživo i snimci'], ['playback', 'Ima snimke'], ['liveonly', 'Samo uživo']]) +
+        select(`${p}-right`, 'Pravo', [['', 'Uživo i snimci'], ['playback', 'Ima snimke'], ['download', 'Ima preuzimanje'], ['nodl', 'Snimci bez preuzimanja'], ['liveonly', 'Samo uživo']]) +
         select(`${p}-loc`, 'Lokacija', [['', 'Sve lokacije']]);
     } else if (tab === 'ov-users') {
       filters = select(`${p}-role`, 'Dozvola', [['', 'Sve dozvole']]) +
         select(`${p}-source`, 'Izvor', [['', 'Svi izvori'], ['direct', 'Direktno dodeljeni'], ['ad', 'Preko AD grupe'], ['super', 'Super admini']]) +
-        select(`${p}-right`, 'Pravo', [['', 'Uživo i snimci'], ['playback', 'Ima snimke'], ['liveonly', 'Samo uživo']]) +
+        select(`${p}-right`, 'Pravo', [['', 'Uživo i snimci'], ['playback', 'Ima snimke'], ['download', 'Ima preuzimanje'], ['nodl', 'Snimci bez preuzimanja'], ['liveonly', 'Samo uživo']]) +
         select(`${p}-loc`, 'Lokacija', [['', 'Sve lokacije']]) +
         `<label class="ar-ov-check"><input type="checkbox" id="${p}-supers" checked> <span>Prikaži Super admine</span></label>`;
     } else {
@@ -111,7 +111,7 @@ const matches = (blob, q) => { const t = tokens(q); return t.every(w => blob.inc
         select(`${p}-rec`, 'Snimač', [['', 'Svi snimači']]) +
         select(`${p}-type`, 'Tip', [['', 'Svi tipovi']]) +
         select(`${p}-role`, 'Dozvola', [['', 'Sve dozvole']]) +
-        select(`${p}-access`, 'Pristup', [['', 'Svi pristupi'], ['any', 'Ima kamernu dozvolu'], ['none', 'Bez kamerne dozvole (samo Super admini)'], ['multi', 'U više kamernih dozvola'], ['playback', 'Ima snimke (kamerne dozvole)'], ['liveonly', 'Samo uživo (kamerne dozvole)']]);
+        select(`${p}-access`, 'Pristup', [['', 'Svi pristupi'], ['any', 'Ima kamernu dozvolu'], ['none', 'Bez kamerne dozvole (samo Super admini)'], ['multi', 'U više kamernih dozvola'], ['playback', 'Ima snimke (kamerne dozvole)'], ['download', 'Ima preuzimanje (kamerne dozvole)'], ['nodl', 'Snimci bez preuzimanja (kamerne dozvole)'], ['liveonly', 'Samo uživo (kamerne dozvole)']]);
     }
     return `
       <div class="network-filters-toolbar" style="margin-top: 14px; flex-wrap: wrap;">
@@ -341,6 +341,8 @@ const matches = (blob, q) => { const t = tokens(q); return t.every(w => blob.inc
         if (f.assign === 'groups' && r.groups.length === 0) return false;
         if (f.assign === 'none' && (r.users.length || r.groups.length)) return false;
         if (f.right === 'playback' && r.playbackCount === 0) return false;
+        if (f.right === 'download' && r.downloadCount === 0) return false;
+        if (f.right === 'nodl' && !(r.playbackCount > 0 && r.downloadCount === 0)) return false;
         if (f.right === 'liveonly' && !(r.liveCount > 0 && r.playbackCount === 0)) return false;
         if (f.loc && !r._locs.has(f.loc)) return false;
         return true;
@@ -355,6 +357,8 @@ const matches = (blob, q) => { const t = tokens(q); return t.every(w => blob.inc
         if (f.source === 'ad' && !u.roles.some(r => r.via.some(v => v.startsWith('AD grupa')))) return false;
         if (f.source === 'super' && !u.superAdmin) return false;
         if (f.right === 'playback' && u.playbackCount === 0) return false;
+        if (f.right === 'download' && u.downloadCount === 0) return false;
+        if (f.right === 'nodl' && !(u.playbackCount > 0 && u.downloadCount === 0)) return false;
         if (f.right === 'liveonly' && !(u.liveCount > 0 && u.playbackCount === 0)) return false;
         if (f.loc && !u._locs.has(f.loc)) return false;
         return true;
@@ -371,6 +375,8 @@ const matches = (blob, q) => { const t = tokens(q); return t.every(w => blob.inc
       if (f.access === 'none' && real.length > 0) return false;
       if (f.access === 'multi' && real.length < 2) return false;
       if (f.access === 'playback' && !real.some(r => r.playback)) return false;
+      if (f.access === 'download' && !real.some(r => r.download)) return false;
+      if (f.access === 'nodl' && !(real.some(r => r.playback) && !real.some(r => r.download))) return false;
       if (f.access === 'liveonly' && !(real.some(r => r.live) && !real.some(r => r.playback))) return false;
       return true;
     });
@@ -398,7 +404,7 @@ const matches = (blob, q) => { const t = tokens(q); return t.every(w => blob.inc
     return `<div class="ar-chip-row">${shown.map(t => `<span class="ar-pill ${cls || ''}" title="${esc(t.title || '')}">${esc(t.text !== undefined ? t.text : t)}</span>`).join('')}${more > 0 ? `<span class="ar-pill">+${more}</span>` : ''}</div>`;
   };
   const num = (n, total) => `<span class="ar-num-badge ${n ? 'is-on' : ''}">${n}${total ? ` / ${total}` : ''}</span>`;
-  const flags = (c) => `<span class="ar-flag ${c.live ? 'on' : ''}" title="Uživo">U</span><span class="ar-flag ${c.playback ? 'on' : ''}" title="Snimci">S</span>`;
+  const flags = (c) => `<span class="ar-flag ${c.live ? 'on' : ''}" title="Uživo">U</span><span class="ar-flag ${c.playback ? 'on' : ''}" title="Snimci">S</span><span class="ar-flag ${c.download ? 'on' : ''}" title="Preuzimanje">P</span>`;
 
   /** Kamere grupisane po lokaciji (detalj reda); elementi imaju id kamere i prava */
   function camGroupsHtml(list, extra) {
@@ -425,7 +431,7 @@ const matches = (blob, q) => { const t = tokens(q); return t.every(w => blob.inc
 
   function renderRoles(rows, tab) {
     const total = D.data.cameras.length;
-    $(`${tab}-head`).innerHTML = `<tr><th style="min-width:230px;">DOZVOLA</th><th style="min-width:200px;">PRISTUP KAMERAMA</th><th style="min-width:180px;">KORISNICI</th><th style="min-width:160px;">AD GRUPE</th><th style="width:110px;text-align:center;">UŽIVO</th><th style="width:110px;text-align:center;">SNIMCI</th></tr>`;
+    $(`${tab}-head`).innerHTML = `<tr><th style="min-width:230px;">DOZVOLA</th><th style="min-width:200px;">PRISTUP KAMERAMA</th><th style="min-width:180px;">KORISNICI</th><th style="min-width:160px;">AD GRUPE</th><th style="width:110px;text-align:center;">UŽIVO</th><th style="width:110px;text-align:center;">SNIMCI</th><th style="width:120px;text-align:center;">PREUZIMANJE</th></tr>`;
     $(`${tab}-body`).innerHTML = rows.map(r => {
       const open = V[tab].open.has(r.id);
       const main = `<tr>
@@ -435,13 +441,14 @@ const matches = (blob, q) => { const t = tokens(q); return t.every(w => blob.inc
         <td>${chips(r.groups.map(g => g.name), '', 3)}</td>
         <td style="text-align:center;">${num(r.liveCount, total)}</td>
         <td style="text-align:center;">${num(r.playbackCount, total)}</td>
+        <td style="text-align:center;">${num(r.downloadCount, total)}</td>
       </tr>`;
       if (!open) return main;
       const members = r.groupMembers.length
         ? `<div class="ar-ov-block"><h6>Poznati članovi AD grupa (${r.groupMembers.length})</h6>${chips(r.groupMembers.map(m => ({ text: m.name, title: `${m.email} · ${m.group}` })), '', 60)}</div>`
         : (r.groups.length ? '<div class="ar-ov-block"><h6>Članovi AD grupa</h6><span class="text-dim text-xs">Nijedan član grupe se još nije prijavio na platformu, pa se ne zna ko su.</span></div>' : '');
       const all = r.users.length ? `<div class="ar-ov-block"><h6>Korisnici dodeljeni direktno (${r.users.length})</h6>${chips(r.users.map(u => ({ text: u.name, title: u.email })), '', 60)}</div>` : '';
-      return main + `<tr class="ar-ov-detail"><td colspan="6">${all}${members}<div class="ar-ov-block"><h6>Kamere (${r.cameras.length})</h6>${camGroupsHtml(r.cameras)}</div></td></tr>`;
+      return main + `<tr class="ar-ov-detail"><td colspan="7">${all}${members}<div class="ar-ov-block"><h6>Kamere (${r.cameras.length})</h6>${camGroupsHtml(r.cameras)}</div></td></tr>`;
     }).join('');
   }
 
@@ -453,14 +460,14 @@ const matches = (blob, q) => { const t = tokens(q); return t.every(w => blob.inc
     const sorted = u.cameras.slice().sort((a, b) => camLabel(D.cam.get(a.id)).localeCompare(camLabel(D.cam.get(b.id)), 'sr'));
     const shown = open ? [] : sorted.slice(0, 6);
     const more = open ? 0 : sorted.length - shown.length;
-    const tip = (c) => { const cam = D.cam.get(c.id); return `${cam ? cam.location + ' · ' + cam.ip : ''} · ${c.live ? 'uživo' : ''}${c.live && c.playback ? ' i ' : ''}${c.playback ? 'snimci' : ''}`; };
+    const tip = (c) => { const cam = D.cam.get(c.id); return `${cam ? cam.location + ' · ' + cam.ip : ''} · ${c.live ? 'uživo' : ''}${c.live && c.playback ? ' i ' : ''}${c.playback ? (c.download ? 'snimci uz preuzimanje' : 'snimci bez preuzimanja') : ''}`; };
     if (open) return `<span class="text-dim text-xs">Sve kamere su ispod (${sorted.length})</span>`;
     return `<div class="ar-chip-row">${shown.map(c => `<span class="ar-pill" title="${esc(tip(c))}">${window.camLinkHtml(c.id, esc(camLabel(D.cam.get(c.id))), tip(c))}</span>`).join('')}${more > 0 ? `<span class="ar-pill is-more" data-ov-toggle="${esc(u.key)}" title="Prikaži sve kamere">+${more} više</span>` : ''}</div>`;
   }
 
   function renderUsers(rows, tab) {
     const total = D.data.cameras.length;
-    $(`${tab}-head`).innerHTML = `<tr><th style="min-width:260px;">KORISNIK</th><th style="min-width:220px;">DOZVOLE</th><th style="min-width:340px;">KAMERE KOJE VIDI</th><th style="width:100px;text-align:center;">UŽIVO</th><th style="width:100px;text-align:center;">SNIMCI</th></tr>`;
+    $(`${tab}-head`).innerHTML = `<tr><th style="min-width:260px;">KORISNIK</th><th style="min-width:220px;">DOZVOLE</th><th style="min-width:340px;">KAMERE KOJE VIDI</th><th style="width:100px;text-align:center;">UŽIVO</th><th style="width:100px;text-align:center;">SNIMCI</th><th style="width:120px;text-align:center;">PREUZIMANJE</th></tr>`;
     $(`${tab}-body`).innerHTML = rows.map(u => {
       const open = V[tab].open.has(u.key);
       const badges = (u.superAdmin ? ' <span class="ar-tag">Super admin</span>' : '') + (!u.loggedIn ? ' <span class="ar-tag ar-tag-dim" title="Još se nije prijavio na platformu">nije se prijavio</span>' : '');
@@ -473,6 +480,7 @@ const matches = (blob, q) => { const t = tokens(q); return t.every(w => blob.inc
         <td>${userCamChips(u, total)}</td>
         <td style="text-align:center;">${num(u.liveCount, total)}</td>
         <td style="text-align:center;">${num(u.playbackCount, total)}</td>
+        <td style="text-align:center;">${num(u.downloadCount, total)}</td>
       </tr>`;
       if (!open) return main;
       const roles = u.roles.map(r => `<div class="ar-ov-line"><span class="ar-pill is-role">${esc(r.name)}</span> <span class="text-dim text-xs">${esc(r.via.join(' · '))}</span></div>`).join('');
@@ -480,7 +488,7 @@ const matches = (blob, q) => { const t = tokens(q); return t.every(w => blob.inc
       const cams = u.allCameras
         ? '<div class="ar-tree-empty">Super admin vidi sve kamere (uživo i snimke).</div>'
         : camGroupsHtml(u.cameras, (it) => ` · preko: ${it.roles.join(', ')}`);
-      return main + `<tr class="ar-ov-detail"><td colspan="5">
+      return main + `<tr class="ar-ov-detail"><td colspan="6">
         <div class="ar-ov-block"><h6>Dozvole${login ? ` <span class="text-dim text-xs">· ${esc(login)}</span>` : ''}</h6>${roles || '<span class="text-dim text-xs">—</span>'}</div>
         <div class="ar-ov-block"><h6>Kamere (${u.allCameras ? total : u.cameras.length})</h6>${cams}</div></td></tr>`;
     }).join('');
@@ -494,14 +502,14 @@ const matches = (blob, q) => { const t = tokens(q); return t.every(w => blob.inc
       const main = `<tr>
         ${rowToggleCell(tab, c.id, `${window.camLinkHtml(c.id, esc(camLabel(c)))}<div class="ar-ov-sub">${esc(c.ip)}${c.type ? ' · ' + esc(c.type) : ''}</div>`)}
         <td>${esc(c.location || '—')}<div class="ar-ov-sub">${esc(c.recorder || '')}</div></td>
-        <td>${noAccess ? '<span class="ar-tag ar-tag-warn">samo Super admini</span>' : chips(c.roles.map(r => ({ text: r.name, title: `${r.live ? 'uživo' : ''}${r.live && r.playback ? ' i ' : ''}${r.playback ? 'snimci' : ''}` })), 'is-role', 3)}</td>
+        <td>${noAccess ? '<span class="ar-tag ar-tag-warn">samo Super admini</span>' : chips(c.roles.map(r => ({ text: r.name, title: `${r.live ? 'uživo' : ''}${r.live && r.playback ? ' i ' : ''}${r.playback ? (r.download ? 'snimci uz preuzimanje' : 'snimci bez preuzimanja') : ''}` })), 'is-role', 3)}</td>
         <td>${chips(c.adGroups, '', 3)}</td>
         <td>${chips(c.users.map(u => ({ text: u.name, title: u.email })), '', 3)}</td>
       </tr>`;
       if (!open) return main;
       const roleLines = c.roles.map(r => `<div class="ar-ov-line"><span class="ar-pill is-role">${esc(r.name)}</span> ${flags(r)}</div>`).join('');
       const userLines = c.users.map(u => `<span class="ar-ov-cam" title="${esc(u.email)}"><i data-lucide="user"></i><span>${esc(u.name)}</span>${flags(u)}</span>`).join('');
-      return main + `<tr class="ar-ov-detail"><td colspan="5">
+      return main + `<tr class="ar-ov-detail"><td colspan="6">
         <div class="ar-ov-block"><h6>Dozvole (${c.roles.length})</h6>${roleLines || '<span class="text-dim text-xs">Nijedna kamerna dozvola ne daje pristup ovoj kameri.</span>'}</div>
         <div class="ar-ov-block"><h6>Korisnici (${c.users.length})</h6>${userLines ? `<div class="ar-ov-cams">${userLines}</div>` : '<span class="text-dim text-xs">—</span>'}</div></td></tr>`;
     }).join('');
@@ -518,7 +526,7 @@ const matches = (blob, q) => { const t = tokens(q); return t.every(w => blob.inc
 
     const body = $(`${tab}-body`);
     if (rows.length === 0) {
-      const cols = tab === 'ov-roles' ? 6 : tab === 'ov-users' ? 5 : 5;
+      const cols = tab === 'ov-roles' ? 7 : tab === 'ov-users' ? 6 : 5;
       body.innerHTML = `<tr><td colspan="${cols}"><div class="ar-tree-empty">${totalRows === 0 ? 'Još nema podataka.' : 'Nema stavki za zadatu pretragu i filtere.'}</div></td></tr>`;
     }
     $(`${tab}-count`).textContent = `Prikazano: ${rows.length} od ${totalRows} ${META[tab].title}`;

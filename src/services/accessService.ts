@@ -35,7 +35,7 @@ import { graphGet } from './graphService';
  */
 
 export type Level = 'none' | PermissionLevel;
-export type CameraKind = 'live' | 'playback';
+export type CameraKind = 'live' | 'playback' | 'download';
 
 interface AppliedRole {
   id: string;
@@ -58,6 +58,8 @@ interface CamRuleDetail {
   targetId: string;
   canLive: boolean;
   canPlayback: boolean;
+  /** Preuzimanje isečaka snimka (uvek uz pravo na snimke) */
+  canDownload: boolean;
 }
 
 export interface EffectiveAccess {
@@ -189,7 +191,7 @@ export function computeAccess(user: { id?: string; name?: string; email?: string
     }
     const rules = allRules.filter(x => x.roleId === r.id);
     for (const c of rules) {
-      camRules.push({ roleName: r.name, scope: c.scope, targetId: c.targetId, canLive: c.canLive, canPlayback: c.canPlayback });
+      camRules.push({ roleName: r.name, scope: c.scope, targetId: c.targetId, canLive: c.canLive, canPlayback: c.canPlayback, canDownload: !!c.canDownload });
     }
     // Kamerna rola sa bar jednim pravilom sama otvara Listu kamera i Monitoring (pregled)
     if (roleById.get(r.id)?.kind === 'camera' && rules.length > 0) {
@@ -333,10 +335,11 @@ export interface CameraRef {
   recorderId?: string | null;
 }
 
-export function cameraRights(access: EffectiveAccess, cam: CameraRef | null): { live: boolean; playback: boolean } {
-  if (access.isSuperAdmin) return { live: true, playback: true };
+export function cameraRights(access: EffectiveAccess, cam: CameraRef | null): { live: boolean; playback: boolean; download: boolean } {
+  if (access.isSuperAdmin) return { live: true, playback: true, download: true };
   let live = false;
   let playback = false;
+  let download = false;
   for (const r of access.camRules) {
     let match = false;
     if (r.scope === 'all') match = true;
@@ -347,15 +350,16 @@ export function cameraRights(access: EffectiveAccess, cam: CameraRef | null): { 
     if (match) {
       live = live || r.canLive;
       playback = playback || r.canPlayback;
-      if (live && playback) break;
+      download = download || (r.canPlayback && r.canDownload);
+      if (live && playback && download) break;
     }
   }
-  return { live, playback };
+  return { live, playback, download };
 }
 
 export function canAccessCamera(access: EffectiveAccess, cam: CameraRef | null, kind: CameraKind): boolean {
   const rights = cameraRights(access, cam);
-  return kind === 'live' ? rights.live : rights.playback;
+  return kind === 'live' ? rights.live : kind === 'download' ? rights.download : rights.playback;
 }
 
 export function lookupCameraByIp(ip: string): CameraRef | null {
@@ -435,9 +439,9 @@ export interface ClientAccess {
   /** Sme da upravlja kamernim rolama i grupama kamera (VIDEO NADZOR → Dozvole za pristup) */
   canManageCameraRoles: boolean;
   cameras: {
-    all: { live: boolean; playback: boolean };
-    byId: Record<string, { live: boolean; playback: boolean }>;
-    byIp: Record<string, { live: boolean; playback: boolean }>;
+    all: { live: boolean; playback: boolean; download: boolean };
+    byId: Record<string, { live: boolean; playback: boolean; download: boolean }>;
+    byIp: Record<string, { live: boolean; playback: boolean; download: boolean }>;
   };
 }
 
@@ -448,12 +452,12 @@ export function buildClientAccess(access: EffectiveAccess): ClientAccess {
   const sections: Record<string, boolean> = {};
   for (const s of PERMISSION_CATALOG) sections[s.key] = hasSectionAccess(access, s.key, 'view');
 
-  const byId: Record<string, { live: boolean; playback: boolean }> = {};
-  const byIp: Record<string, { live: boolean; playback: boolean }> = {};
-  let all = { live: access.isSuperAdmin, playback: access.isSuperAdmin };
+  const byId: Record<string, { live: boolean; playback: boolean; download: boolean }> = {};
+  const byIp: Record<string, { live: boolean; playback: boolean; download: boolean }> = {};
+  let all = { live: access.isSuperAdmin, playback: access.isSuperAdmin, download: access.isSuperAdmin };
   if (!access.isSuperAdmin) {
     const allRule = access.camRules.filter(r => r.scope === 'all');
-    all = { live: allRule.some(r => r.canLive), playback: allRule.some(r => r.canPlayback) };
+    all = { live: allRule.some(r => r.canLive), playback: allRule.some(r => r.canPlayback), download: allRule.some(r => r.canPlayback && r.canDownload) };
     for (const ref of allCamerasRef()) {
       const rights = cameraRights(access, ref);
       if (rights.live || rights.playback) {
@@ -501,7 +505,7 @@ export function describeAccess(access: EffectiveAccess) {
 
   const camRows = getDb().prepare('SELECT id, name, ip, position, recorder, recorder_id FROM cameras ORDER BY recorder, name').all() as
     { id: string; name: string; ip: string; position: string | null; recorder: string | null; recorder_id: string | null }[];
-  const cameras: { id: string; name: string; ip: string; position: string; recorder: string; live: boolean; playback: boolean; sources: string[] }[] = [];
+  const cameras: { id: string; name: string; ip: string; position: string; recorder: string; live: boolean; playback: boolean; download: boolean; sources: string[] }[] = [];
   for (const c of camRows) {
     const ref = { id: c.id, recorderId: c.recorder_id };
     const rights = cameraRights(access, ref);
@@ -517,7 +521,7 @@ export function describeAccess(access: EffectiveAccess) {
         }).map(r => r.roleName);
     cameras.push({
       id: c.id, name: c.name, ip: c.ip, position: c.position || '', recorder: c.recorder || '',
-      live: rights.live, playback: rights.playback, sources: [...new Set(sources)]
+      live: rights.live, playback: rights.playback, download: rights.download, sources: [...new Set(sources)]
     });
   }
 
