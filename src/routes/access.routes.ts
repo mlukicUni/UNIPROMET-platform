@@ -236,13 +236,13 @@ accessRouter.get('/camera-permissions', (req: Request, res: Response) => {
     if (!cam) return fail(res, new Error('Kamera nije pronađena'), 404);
     const permissions = listRoles('camera').map(role => {
       const rules = getRoleCameraAccess(role.id);
-      const via = (kind: 'canLive' | 'canPlayback'): 'all' | 'recorder' | 'camera' | null => {
+      const via = (kind: 'canLive' | 'canPlayback' | 'canDownload'): 'all' | 'recorder' | 'camera' | null => {
         if (rules.some(r => r.scope === 'all' && r[kind])) return 'all';
         if (cam.recorder_id && rules.some(r => r.scope === 'recorder' && r.targetId === cam.recorder_id && r[kind])) return 'recorder';
         if (rules.some(r => r.scope === 'camera' && r.targetId === cam.id && r[kind])) return 'camera';
         return null;
       };
-      return { id: role.id, name: role.name, description: role.description || '', assignments: role.assignmentCount, viaLive: via('canLive'), viaPlayback: via('canPlayback') };
+      return { id: role.id, name: role.name, description: role.description || '', assignments: role.assignmentCount, viaLive: via('canLive'), viaPlayback: via('canPlayback'), viaDownload: via('canDownload') };
     });
     res.json({
       success: true,
@@ -266,12 +266,14 @@ accessRouter.post('/roles/:id/camera-rule', (req: Request, res: Response) => {
     if (!cam) return fail(res, new Error('Kamera nije pronađena'), 404);
     const canLive = !!req.body?.canLive;
     const canPlayback = !!req.body?.canPlayback;
+    // Preuzimanje važi samo uz snimke; ako klijent ne pošalje vrednost, preuzimanje je uključeno (kao do sada)
+    const canDownload = canPlayback && req.body?.canDownload !== false;
     if (!canLive && !canPlayback) return fail(res, new Error('Izaberite bar jedno pravo (uživo ili snimci)'));
 
-    const rules = getRoleCameraAccess(role.id).map(r => ({ scope: r.scope, targetId: r.targetId, canLive: r.canLive, canPlayback: r.canPlayback }));
-    rules.push({ scope: 'camera', targetId: cam.id, canLive, canPlayback });
+    const rules = getRoleCameraAccess(role.id).map(r => ({ scope: r.scope, targetId: r.targetId, canLive: r.canLive, canPlayback: r.canPlayback, canDownload: r.canDownload }));
+    rules.push({ scope: 'camera', targetId: cam.id, canLive, canPlayback, canDownload });
     setRoleCameraAccess(role.id, rules);
-    const what = [canLive ? 'uživo' : '', canPlayback ? 'snimci' : ''].filter(Boolean).join(' i ');
+    const what = [canLive ? 'uživo' : '', canPlayback ? (canDownload ? 'snimci uz preuzimanje' : 'snimci bez preuzimanja') : ''].filter(Boolean).join(' i ');
     writeAudit(
       req.sessionUser || null, 'role.cameras', 'role', role.id,
       `Dozvola „${role.name}“: dodata kamera „${cam.position || cam.name}“ (${cam.ip}), ${what}`

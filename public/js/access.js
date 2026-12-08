@@ -89,7 +89,7 @@
     canManageRoles: false,
     rolesScope: 'none',
     canManageCameraRoles: false,
-    cameras: { all: { live: false, playback: false }, byId: {}, byIp: {} }
+    cameras: { all: { live: false, playback: false, download: false }, byId: {}, byIp: {} }
   };
 
   let access = null; // null = još nije učitano (bez ograničenja u prikazu)
@@ -129,13 +129,13 @@
       return !!access.sections[sectionKey];
     },
     cameraRightsByIp(ip) {
-      if (!access || access.isSuperAdmin) return { live: true, playback: true };
+      if (!access || access.isSuperAdmin) return { live: true, playback: true, download: true };
       const r = access.cameras.byIp[ip];
       if (r) return r;
       return access.cameras.all;
     },
     cameraRightsById(id) {
-      if (!access || access.isSuperAdmin) return { live: true, playback: true };
+      if (!access || access.isSuperAdmin) return { live: true, playback: true, download: true };
       return access.cameras.byId[id] || access.cameras.all;
     },
     /** Da li korisnik uopšte sme da traži podatke o kamerama (video stranice ili inventar) */

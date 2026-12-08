@@ -8710,6 +8710,9 @@ function openCameraLiveModal(ip, name, vendor, opts) {
   }
 
   currentLiveCamIp = ip;
+  // Preuzimanje isečka je posebno pravo: bez njega se dugme sakriva (server svejedno odbija zahtev)
+  const dlBtn = document.getElementById('btn-playback-download-clip');
+  if (dlBtn) dlBtn.style.display = camRights.download === false ? 'none' : '';
   currentLiveCamName = name || ip;
   currentLiveCamVendor = vendor || '';
   currentLiveSource = (opts && opts.source) || '';
@@ -9780,6 +9783,10 @@ function setupPlaybackEventListeners() {
 function openClipExportModal() {
   const modal = document.getElementById('modal-download-clip');
   if (!modal) return;
+  if (window.UniAccess && window.UniAccess.cameraRightsByIp(currentLiveCamIp).download === false) {
+    showToast('Nemate dozvolu za preuzimanje snimaka sa ove kamere.', 'error');
+    return;
+  }
 
   const camInfo = document.getElementById('clip-modal-cam-info');
   const dateInput = document.getElementById('clip-modal-date');

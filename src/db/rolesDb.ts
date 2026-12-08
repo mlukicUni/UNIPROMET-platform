@@ -56,6 +56,8 @@ export interface RoleCameraAccess {
   targetId: string;
   canLive: boolean;
   canPlayback: boolean;
+  /** Preuzimanje isečaka snimka; važi samo uz pravo na snimke (bez „snimci“ nema ni preuzimanja) */
+  canDownload?: boolean;
 }
 
 export interface CameraGroup {
@@ -157,6 +159,7 @@ export function initRolesSchema(): void {
       target_id TEXT NOT NULL DEFAULT '',
       can_live INTEGER DEFAULT 1,
       can_playback INTEGER DEFAULT 0,
+      can_download INTEGER DEFAULT 1,
       UNIQUE (role_id, scope, target_id)
     );
 
@@ -191,10 +194,24 @@ export function initRolesSchema(): void {
 
   schemaReady = true;
   ensureRoleKind();
+  ensureCameraDownloadColumn();
   getDb().exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_roles_name_kind ON roles(name COLLATE NOCASE, kind)');
   migrateCameraGroupRules();
   seedDefaultRoles();
   migrateDmsRoleAction();
+}
+
+/**
+ * Pravo „Preuzimanje“ (isečak snimka) odvojeno je od „Snimci“ (pregled). Kolona se dodaje jednom, podrazumevano uključena:
+ * postojeće dozvole sa snimcima zadržavaju preuzimanje, a može se isključiti po kameri. Bez prava na snimke preuzimanje ne važi.
+ */
+function ensureCameraDownloadColumn(): void {
+  const db = getDb();
+  const cols = db.prepare('PRAGMA table_info(role_camera_access)').all() as { name: string }[];
+  if (cols.some(c => c.name === 'can_download')) return;
+  db.exec('ALTER TABLE role_camera_access ADD COLUMN can_download INTEGER DEFAULT 1');
+  console.log('[Roles] Dodato pravo „Preuzimanje“ u kamernim dozvolama (postojeća pravila sa snimcima zadržavaju preuzimanje)');
+  bumpAccessVersion();
 }
 
 /**
@@ -598,30 +615,32 @@ export function removeRoleAssignment(roleId: string, assignmentId: number): Role
 export function getRoleCameraAccess(roleId: string): RoleCameraAccess[] {
   initRolesSchema();
   const rows = getDb().prepare(
-    'SELECT id, role_id, scope, target_id, can_live, can_playback FROM role_camera_access WHERE role_id = ? ORDER BY scope, target_id'
-  ).all(roleId) as { id: number; role_id: string; scope: CameraScope; target_id: string; can_live: number; can_playback: number }[];
+    'SELECT id, role_id, scope, target_id, can_live, can_playback, can_download FROM role_camera_access WHERE role_id = ? ORDER BY scope, target_id'
+  ).all(roleId) as { id: number; role_id: string; scope: CameraScope; target_id: string; can_live: number; can_playback: number; can_download: number | null }[];
   return rows.map(r => ({
     id: r.id,
     roleId: r.role_id,
     scope: r.scope,
     targetId: r.target_id || '',
     canLive: r.can_live === 1,
-    canPlayback: r.can_playback === 1
+    canPlayback: r.can_playback === 1,
+    canDownload: r.can_playback === 1 && r.can_download !== 0
   }));
 }
 
 export function getAllCameraAccessRules(): RoleCameraAccess[] {
   initRolesSchema();
   const rows = getDb().prepare(
-    'SELECT id, role_id, scope, target_id, can_live, can_playback FROM role_camera_access'
-  ).all() as { id: number; role_id: string; scope: CameraScope; target_id: string; can_live: number; can_playback: number }[];
+    'SELECT id, role_id, scope, target_id, can_live, can_playback, can_download FROM role_camera_access'
+  ).all() as { id: number; role_id: string; scope: CameraScope; target_id: string; can_live: number; can_playback: number; can_download: number | null }[];
   return rows.map(r => ({
     id: r.id,
     roleId: r.role_id,
     scope: r.scope,
     targetId: r.target_id || '',
     canLive: r.can_live === 1,
-    canPlayback: r.can_playback === 1
+    canPlayback: r.can_playback === 1,
+    canDownload: r.can_playback === 1 && r.can_download !== 0
   }));
 }
 
@@ -640,11 +659,15 @@ export function setRoleCameraAccess(roleId: string, rules: RoleCameraAccess[]): 
     if (!r.canLive && !r.canPlayback) continue;
     const key = `${r.scope}|${target}`;
     const prev = merged.get(key);
+    const canPlayback = !!r.canPlayback || !!prev?.canPlayback;
+    // Preuzimanje važi samo uz snimke; stari klijenti koji ga ne šalju zadržavaju preuzimanje
+    const wantsDownload = r.canDownload !== false || !!prev?.canDownload;
     merged.set(key, {
       scope: r.scope,
       targetId: target,
       canLive: !!r.canLive || !!prev?.canLive,
-      canPlayback: !!r.canPlayback || !!prev?.canPlayback
+      canPlayback,
+      canDownload: canPlayback && wantsDownload
     });
   }
 
@@ -652,9 +675,9 @@ export function setRoleCameraAccess(roleId: string, rules: RoleCameraAccess[]): 
   const tx = db.transaction(() => {
     db.prepare('DELETE FROM role_camera_access WHERE role_id = ?').run(roleId);
     const ins = db.prepare(
-      'INSERT INTO role_camera_access (role_id, scope, target_id, can_live, can_playback) VALUES (?, ?, ?, ?, ?)'
+      'INSERT INTO role_camera_access (role_id, scope, target_id, can_live, can_playback, can_download) VALUES (?, ?, ?, ?, ?, ?)'
     );
-    for (const r of merged.values()) ins.run(roleId, r.scope, r.targetId, r.canLive ? 1 : 0, r.canPlayback ? 1 : 0);
+    for (const r of merged.values()) ins.run(roleId, r.scope, r.targetId, r.canLive ? 1 : 0, r.canPlayback ? 1 : 0, r.canDownload ? 1 : 0);
     db.prepare('UPDATE roles SET updated_at = ? WHERE id = ?').run(new Date().toISOString(), roleId);
   });
   tx();

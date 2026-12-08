@@ -28,7 +28,7 @@ export interface OvCamera {
   type: string;
 }
 
-interface Rights { live: boolean; playback: boolean }
+interface Rights { live: boolean; playback: boolean; download: boolean }
 export interface OvCamRight extends Rights { id: string }
 export interface OvUserCamRight extends OvCamRight { roles: string[] }
 
@@ -42,6 +42,7 @@ export interface OvRole {
   groupMembers: { name: string; email: string; group: string }[];
   liveCount: number;
   playbackCount: number;
+  downloadCount: number;
   cameras: OvCamRight[];
   /** Ugrađena „rola“ Super admin: vide sve kamere (uživo i snimci) */
   superAdmin?: boolean;
@@ -57,15 +58,16 @@ export interface OvUser {
   roles: { id: string; name: string; via: string[] }[];
   liveCount: number;
   playbackCount: number;
+  downloadCount: number;
   /** Super admin vidi sve kamere; za njega se pojedinačna lista ne vodi */
   allCameras: boolean;
   cameras: OvUserCamRight[];
 }
 
 export interface OvCameraRow extends OvCamera {
-  roles: { id: string; name: string; live: boolean; playback: boolean; superAdmin?: boolean }[];
+  roles: { id: string; name: string; live: boolean; playback: boolean; download: boolean; superAdmin?: boolean }[];
   adGroups: string[];
-  users: { name: string; email: string; live: boolean; playback: boolean; superAdmin?: boolean; roles?: string[] }[];
+  users: { name: string; email: string; live: boolean; playback: boolean; download: boolean; superAdmin?: boolean; roles?: string[] }[];
 }
 
 export interface CameraOverview {
@@ -116,21 +118,21 @@ export function buildOverview(): CameraOverview {
 
   const roles: OvRole[] = camRoles.map(role => {
     const rules = allRules.filter(r => r.roleId === role.id);
-    const camRules = rules.map(r => ({ roleName: role.name, scope: r.scope, targetId: r.targetId, canLive: r.canLive, canPlayback: r.canPlayback }));
+    const camRules = rules.map(r => ({ roleName: role.name, scope: r.scope, targetId: r.targetId, canLive: r.canLive, canPlayback: r.canPlayback, canDownload: !!r.canDownload }));
     const fake = { isSuperAdmin: false, camRules, groupMembers: new Map() } as unknown as EffectiveAccess;
     const rights = new Map<string, Rights>();
     for (const c of cameras) {
       const r = cameraRights(fake, { id: c.id, recorderId: c.recorderId });
-      if (r.live || r.playback) rights.set(c.id, { live: r.live, playback: r.playback });
+      if (r.live || r.playback) rights.set(c.id, { live: r.live, playback: r.playback, download: r.download });
     }
     roleRights.set(role.id, rights);
 
     const scope: string[] = [];
-    const flag = (live: boolean, pb: boolean) => (live && pb ? 'uživo i snimci' : live ? 'samo uživo' : 'samo snimci');
+    const flag = (live: boolean, pb: boolean, dl: boolean) => (live && pb ? 'uživo i snimci' : live ? 'samo uživo' : 'samo snimci') + (pb && !dl ? ', bez preuzimanja' : '');
     const allRule = rules.find(r => r.scope === 'all');
-    if (allRule) scope.push(`Sve kamere (${flag(allRule.canLive, allRule.canPlayback)})`);
+    if (allRule) scope.push(`Sve kamere (${flag(allRule.canLive, allRule.canPlayback, !!allRule.canDownload)})`);
     for (const r of rules.filter(x => x.scope === 'recorder')) {
-      scope.push(`Snimač ${recorderNames.get(r.targetId) || r.targetId} (${flag(r.canLive, r.canPlayback)})`);
+      scope.push(`Snimač ${recorderNames.get(r.targetId) || r.targetId} (${flag(r.canLive, r.canPlayback, !!r.canDownload)})`);
     }
     const single = rules.filter(x => x.scope === 'camera').length;
     if (single) scope.push(`${single} ${single === 1 ? 'pojedinačna kamera' : 'pojedinačnih kamera'}`);
@@ -145,7 +147,7 @@ export function buildOverview(): CameraOverview {
       }
     }
 
-    const camList: OvCamRight[] = [...rights.entries()].map(([id, r]) => ({ id, live: r.live, playback: r.playback }));
+    const camList: OvCamRight[] = [...rights.entries()].map(([id, r]) => ({ id, live: r.live, playback: r.playback, download: r.download }));
     return {
       id: role.id,
       name: role.name,
@@ -156,6 +158,7 @@ export function buildOverview(): CameraOverview {
       groupMembers,
       liveCount: camList.filter(c => c.live).length,
       playbackCount: camList.filter(c => c.playback).length,
+      downloadCount: camList.filter(c => c.download).length,
       cameras: camList
     };
   });
@@ -167,7 +170,7 @@ export function buildOverview(): CameraOverview {
     if (!u) {
       u = {
         key, name, email, lastLoginAt: '', loggedIn: false, superAdmin: false, roles: [],
-        liveCount: 0, playbackCount: 0, allCameras: false, cameras: [], rightMap: new Map()
+        liveCount: 0, playbackCount: 0, downloadCount: 0, allCameras: false, cameras: [], rightMap: new Map()
       };
       userMap.set(key, u);
     }
@@ -208,9 +211,10 @@ export function buildOverview(): CameraOverview {
       if (!rights) continue;
       for (const [camId, rt] of rights) {
         let cur = u.rightMap.get(camId);
-        if (!cur) { cur = { id: camId, live: false, playback: false, roles: [] }; u.rightMap.set(camId, cur); }
+        if (!cur) { cur = { id: camId, live: false, playback: false, download: false, roles: [] }; u.rightMap.set(camId, cur); }
         cur.live = cur.live || rt.live;
         cur.playback = cur.playback || rt.playback;
+        cur.download = cur.download || rt.download;
         if (!cur.roles.includes(r.name)) cur.roles.push(r.name);
       }
     }
@@ -244,7 +248,8 @@ export function buildOverview(): CameraOverview {
       ...rest,
       cameras: u.allCameras ? [] : cams,
       liveCount: u.allCameras ? cameras.length : cams.filter(c => c.live).length,
-      playbackCount: u.allCameras ? cameras.length : cams.filter(c => c.playback).length
+      playbackCount: u.allCameras ? cameras.length : cams.filter(c => c.playback).length,
+      downloadCount: u.allCameras ? cameras.length : cams.filter(c => c.download).length
     };
   }).sort((a, b) => a.name.localeCompare(b.name, 'sr'));
 
@@ -259,7 +264,8 @@ export function buildOverview(): CameraOverview {
     groupMembers: [],
     liveCount: cameras.length,
     playbackCount: cameras.length,
-    cameras: cameras.map(c => ({ id: c.id, live: true, playback: true })),
+    downloadCount: cameras.length,
+    cameras: cameras.map(c => ({ id: c.id, live: true, playback: true, download: true })),
     superAdmin: true
   };
 
@@ -268,16 +274,16 @@ export function buildOverview(): CameraOverview {
     const rolesFor = roles
       .map(r => ({ r, rt: roleRights.get(r.id)?.get(c.id) }))
       .filter(x => !!x.rt)
-      .map(x => ({ id: x.r.id, name: x.r.name, live: x.rt!.live, playback: x.rt!.playback }));
+      .map(x => ({ id: x.r.id, name: x.r.name, live: x.rt!.live, playback: x.rt!.playback, download: x.rt!.download }));
     const adGroups = new Set<string>();
     for (const r of rolesFor) for (const g of roles.find(x => x.id === r.id)!.groups) adGroups.add(g.name);
     const usersFor = users
       .filter(u => !u.allCameras)
       .map(u => ({ u, rt: u.cameras.find(x => x.id === c.id) }))
       .filter(x => !!x.rt)
-      .map(x => ({ name: x.u.name, email: x.u.email, live: x.rt!.live, playback: x.rt!.playback, roles: x.rt!.roles }) as OvCameraRow['users'][number]);
-    rolesFor.push({ id: superRole.id, name: superRole.name, live: true, playback: true, superAdmin: true } as (typeof rolesFor)[number] & { superAdmin: boolean });
-    for (const s of superAdmins) usersFor.push({ name: s.name, email: s.email, live: true, playback: true, superAdmin: true, roles: ['Super admin'] });
+      .map(x => ({ name: x.u.name, email: x.u.email, live: x.rt!.live, playback: x.rt!.playback, download: x.rt!.download, roles: x.rt!.roles }) as OvCameraRow['users'][number]);
+    rolesFor.push({ id: superRole.id, name: superRole.name, live: true, playback: true, download: true, superAdmin: true } as (typeof rolesFor)[number] & { superAdmin: boolean });
+    for (const s of superAdmins) usersFor.push({ name: s.name, email: s.email, live: true, playback: true, download: true, superAdmin: true, roles: ['Super admin'] });
     return {
       id: c.id, name: c.name, ip: c.ip, position: c.position, location: c.location, recorder: c.recorder, type: c.type,
       roles: rolesFor, adGroups: [...adGroups].sort((a, b) => a.localeCompare(b, 'sr')), users: usersFor

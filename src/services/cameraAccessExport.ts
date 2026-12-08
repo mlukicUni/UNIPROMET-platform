@@ -176,6 +176,7 @@ export function buildOverviewWorkbook(overview: CameraOverview, view: OverviewVi
   };
   const UZ: Col = { header: 'Uživo', width: 10, center: true };
   const SN: Col = { header: 'Snimci', width: 10, center: true };
+  const PR: Col = { header: 'Preuzimanje', width: 14, center: true };
   const KV: Col[] = [{ header: 'Polje', width: 26 }, { header: 'Vrednost', width: 60 }];
 
   /* imena listova: jedinstvena, do 31 znak, bez zabranjenih znakova */
@@ -212,21 +213,21 @@ export function buildOverviewWorkbook(overview: CameraOverview, view: OverviewVi
     const tabs = withTabs<OvRole>(roles, r => [r.name], r => ({
       title: `UNIPROMET DOO ČAČAK — DOZVOLA: ${r.name}`,
       sections: [
-        { title: 'Podaci o dozvoli', cols: KV, rows: [['Dozvola', r.name], ['Opis', r.description], ['Pristup kamerama', r.scope.join('; ')], ['Kamera uživo', r.liveCount], ['Kamera snimci', r.playbackCount]] },
+        { title: 'Podaci o dozvoli', cols: KV, rows: [['Dozvola', r.name], ['Opis', r.description], ['Pristup kamerama', r.scope.join('; ')], ['Kamera uživo', r.liveCount], ['Kamera snimci', r.playbackCount], ['Kamera sa preuzimanjem', r.downloadCount]] },
         { title: `Korisnici (direktno): ${r.users.length}`, cols: [{ header: 'Korisnik', width: 30 }, { header: 'E-pošta', width: 38 }], rows: r.users.map(u => [u.name, u.email]) },
         { title: `AD grupe: ${r.groups.length}`, cols: [{ header: 'AD grupa', width: 36 }], rows: r.groups.map(g => [g.name]) },
         { title: `Poznati članovi AD grupa: ${r.groupMembers.length}`, cols: [{ header: 'AD grupa', width: 36 }, { header: 'Član', width: 30 }, { header: 'E-pošta', width: 38 }], rows: r.groupMembers.map(m => [m.group, m.name, m.email]) },
-        { title: `Kamere: ${r.cameras.length}`, cols: [...CAM_COLS, UZ, SN], rows: byOrder(r.cameras).map(c => [...camInfo(c.id), yn(c.live), yn(c.playback)]) }
+        { title: `Kamere: ${r.cameras.length}`, cols: [...CAM_COLS, UZ, SN, PR], rows: byOrder(r.cameras).map(c => [...camInfo(c.id), yn(c.live), yn(c.playback), yn(c.download)]) }
       ]
     }));
     const sum: Col[] = [
       { header: 'Dozvola', width: 32 }, { header: 'Opis', width: 40 }, { header: 'Pristup kamerama', width: 44 },
       { header: 'Korisnika (direktno)', width: 18, center: true }, { header: 'AD grupa', width: 12, center: true },
-      { header: 'Poznatih članova AD grupa', width: 22, center: true }, { header: 'Kamera uživo', width: 14, center: true }, { header: 'Kamera snimci', width: 14, center: true }
+      { header: 'Poznatih članova AD grupa', width: 22, center: true }, { header: 'Kamera uživo', width: 14, center: true }, { header: 'Kamera snimci', width: 14, center: true }, { header: 'Kamera sa preuzimanjem', width: 14, center: true }
     ];
     const nameOf = new Map((tabs || []).map(t => [t.item.id, t.name]));
     addSheet(wb, logoId, 'Pregled', 'UNIPROMET DOO ČAČAK — KAMERNE ROLE', `${stamp}   |   Broj dozvola: ${roles.length}${tail}${note(roles.length)}`, sum,
-      roles.map(r => [nameOf.has(r.id) ? { text: r.name, link: link(nameOf.get(r.id)!) } : r.name, r.description, r.scope.join('; '), r.users.length, r.groups.length, r.groupMembers.length, r.liveCount, r.playbackCount]));
+      roles.map(r => [nameOf.has(r.id) ? { text: r.name, link: link(nameOf.get(r.id)!) } : r.name, r.description, r.scope.join('; '), r.users.length, r.groups.length, r.groupMembers.length, r.liveCount, r.playbackCount, r.downloadCount]));
     if (tabs) tabs.forEach(t => t.make());
     else {
       const n = roles.length;
@@ -234,7 +235,7 @@ export function buildOverviewWorkbook(overview: CameraOverview, view: OverviewVi
       tbl('Korisnici dozvole', 'KAMERNE DOZVOLE: KORISNICI (DIREKTNO)', [{ header: 'Dozvola', width: 30 }, { header: 'Korisnik', width: 30 }, { header: 'E-pošta', width: 38 }], roles.flatMap(r => r.users.map(u => [r.name, u.name, u.email] as Cell[])));
       tbl('AD grupe dozvole', 'KAMERNE DOZVOLE: AD GRUPE', [{ header: 'Dozvola', width: 30 }, { header: 'AD grupa', width: 36 }], roles.flatMap(r => r.groups.map(g => [r.name, g.name] as Cell[])));
       tbl('Članovi AD grupa', 'KAMERNE DOZVOLE: POZNATI ČLANOVI AD GRUPA', [{ header: 'Dozvola', width: 30 }, { header: 'AD grupa', width: 36 }, { header: 'Član', width: 30 }, { header: 'E-pošta', width: 38 }], roles.flatMap(r => r.groupMembers.map(m => [r.name, m.group, m.name, m.email] as Cell[])));
-      tbl('Kamere dozvole', 'KAMERNE DOZVOLE: KAMERE', [{ header: 'Dozvola', width: 30 }, ...CAM_COLS, UZ, SN], roles.flatMap(r => byOrder(r.cameras).map(c => [r.name, ...camInfo(c.id), yn(c.live), yn(c.playback)] as Cell[])));
+      tbl('Kamere dozvole', 'KAMERNE DOZVOLE: KAMERE', [{ header: 'Dozvola', width: 30 }, ...CAM_COLS, UZ, SN, PR], roles.flatMap(r => byOrder(r.cameras).map(c => [r.name, ...camInfo(c.id), yn(c.live), yn(c.playback), yn(c.download)] as Cell[])));
     }
   } else if (view === 'users') {
     const users = overview.users.filter(u => pick(u.key));
@@ -244,7 +245,7 @@ export function buildOverviewWorkbook(overview: CameraOverview, view: OverviewVi
         {
           title: 'Podaci o korisniku', cols: KV, rows: [
             ['Korisnik', u.name], ['E-pošta', u.email], ['Super admin', yn(u.superAdmin)], ['Prijavljen na platformu', yn(u.loggedIn)],
-            ['Poslednja prijava', u.lastLoginAt ? new Date(u.lastLoginAt).toLocaleString('sr-RS') : ''], ['Kamera uživo', u.liveCount], ['Kamera snimci', u.playbackCount]
+            ['Poslednja prijava', u.lastLoginAt ? new Date(u.lastLoginAt).toLocaleString('sr-RS') : ''], ['Kamera uživo', u.liveCount], ['Kamera snimci', u.playbackCount], ['Kamera sa preuzimanjem', u.downloadCount]
           ]
         },
         {
@@ -252,22 +253,22 @@ export function buildOverviewWorkbook(overview: CameraOverview, view: OverviewVi
           rows: [...u.roles.flatMap(r => r.via.map(v => [r.name, v] as Cell[])), ...(u.superAdmin ? [['Super admin', 'ugrađeno pravilo (sve kamere)']] : [])]
         },
         {
-          title: `Kamere: ${u.allCameras ? overview.cameras.length : u.cameras.length}`, cols: [...CAM_COLS, UZ, SN, { header: 'Preko dozvola', width: 40 }],
+          title: `Kamere: ${u.allCameras ? overview.cameras.length : u.cameras.length}`, cols: [...CAM_COLS, UZ, SN, PR, { header: 'Preko dozvola', width: 40 }],
           rows: u.allCameras
-            ? overview.cameras.map(c => [...camInfo(c.id), 'Da', 'Da', 'Super admin'] as Cell[])
-            : byOrder(u.cameras).map(c => [...camInfo(c.id), yn(c.live), yn(c.playback), c.roles.join(', ')] as Cell[])
+            ? overview.cameras.map(c => [...camInfo(c.id), 'Da', 'Da', 'Da', 'Super admin'] as Cell[])
+            : byOrder(u.cameras).map(c => [...camInfo(c.id), yn(c.live), yn(c.playback), yn(c.download), c.roles.join(', ')] as Cell[])
         }
       ]
     }));
     const sum: Col[] = [
       { header: 'Korisnik', width: 30 }, { header: 'E-pošta', width: 38 }, { header: 'Super admin', width: 14, center: true },
       { header: 'Prijavljen na platformu', width: 22, center: true }, { header: 'Poslednja prijava', width: 22 },
-      { header: 'Broj dozvola', width: 12, center: true }, { header: 'Kamera uživo', width: 14, center: true }, { header: 'Kamera snimci', width: 14, center: true }
+      { header: 'Broj dozvola', width: 12, center: true }, { header: 'Kamera uživo', width: 14, center: true }, { header: 'Kamera snimci', width: 14, center: true }, { header: 'Kamera sa preuzimanjem', width: 14, center: true }
     ];
     const nameOf = new Map((tabs || []).map(t => [t.item.key, t.name]));
     addSheet(wb, logoId, 'Pregled', 'UNIPROMET DOO ČAČAK — KORISNICI KAMERA', `${stamp}   |   Broj korisnika: ${users.length}${tail}${note(users.length)}`, sum,
       users.map(u => [nameOf.has(u.key) ? { text: u.name, link: link(nameOf.get(u.key)!) } : u.name, u.email, yn(u.superAdmin), yn(u.loggedIn),
-        u.lastLoginAt ? new Date(u.lastLoginAt).toLocaleString('sr-RS') : '', u.roles.length, u.liveCount, u.playbackCount]));
+        u.lastLoginAt ? new Date(u.lastLoginAt).toLocaleString('sr-RS') : '', u.roles.length, u.liveCount, u.playbackCount, u.downloadCount]));
     if (tabs) tabs.forEach(t => t.make());
     else {
       const n = users.length;
@@ -278,10 +279,10 @@ export function buildOverviewWorkbook(overview: CameraOverview, view: OverviewVi
           if (u.superAdmin) rows.push([u.name, u.email, 'Super admin', 'ugrađeno pravilo (sve kamere)']);
           return rows;
         }));
-      tbl('Kamere korisnika', 'KORISNICI KAMERA: KAMERE', [{ header: 'Korisnik', width: 30 }, { header: 'E-pošta', width: 38 }, ...CAM_COLS, UZ, SN, { header: 'Preko dozvola', width: 40 }],
+      tbl('Kamere korisnika', 'KORISNICI KAMERA: KAMERE', [{ header: 'Korisnik', width: 30 }, { header: 'E-pošta', width: 38 }, ...CAM_COLS, UZ, SN, PR, { header: 'Preko dozvola', width: 40 }],
         users.flatMap(u => u.allCameras
-          ? overview.cameras.map(c => [u.name, u.email, ...camInfo(c.id), 'Da', 'Da', 'Super admin'] as Cell[])
-          : byOrder(u.cameras).map(c => [u.name, u.email, ...camInfo(c.id), yn(c.live), yn(c.playback), c.roles.join(', ')] as Cell[])));
+          ? overview.cameras.map(c => [u.name, u.email, ...camInfo(c.id), 'Da', 'Da', 'Da', 'Super admin'] as Cell[])
+          : byOrder(u.cameras).map(c => [u.name, u.email, ...camInfo(c.id), yn(c.live), yn(c.playback), yn(c.download), c.roles.join(', ')] as Cell[])));
     }
   } else {
     const rows = overview.cameraRows.filter(c => pick(c.id));
@@ -289,37 +290,37 @@ export function buildOverviewWorkbook(overview: CameraOverview, view: OverviewVi
       title: `UNIPROMET DOO ČAČAK — KAMERA: ${c.position || c.name}`,
       sections: [
         { title: 'Podaci o kameri', cols: KV, rows: [['Kamera', c.position || c.name], ['IP / Mrežni slot', c.ip], ['Lokacija', c.location], ['Snimač', c.recorder], ['Tip', c.type], ['Otvori u platformi', camLink(c.id)]] },
-        { title: `Dozvole: ${c.roles.length}`, cols: [{ header: 'Dozvola', width: 34 }, UZ, SN], rows: c.roles.map(r => [r.name, yn(r.live), yn(r.playback)]) },
+        { title: `Dozvole: ${c.roles.length}`, cols: [{ header: 'Dozvola', width: 34 }, UZ, SN, PR], rows: c.roles.map(r => [r.name, yn(r.live), yn(r.playback), yn(r.download)]) },
         {
           title: `AD grupe: ${c.adGroups.length}`, cols: [{ header: 'AD grupa', width: 36 }, { header: 'Preko dozvole', width: 34 }],
           rows: c.roles.flatMap(r => (overview.roles.find(x => x.id === r.id)?.groups || []).map(g => [g.name, r.name] as Cell[]))
         },
         {
-          title: `Korisnici: ${c.users.length}`, cols: [{ header: 'Korisnik', width: 30 }, { header: 'E-pošta', width: 38 }, UZ, SN, { header: 'Preko dozvola', width: 40 }, { header: 'Super admin', width: 14, center: true }],
-          rows: c.users.map(u => [u.name, u.email, yn(u.live), yn(u.playback), (u.roles || []).join(', '), yn(!!u.superAdmin)])
+          title: `Korisnici: ${c.users.length}`, cols: [{ header: 'Korisnik', width: 30 }, { header: 'E-pošta', width: 38 }, UZ, SN, PR, { header: 'Preko dozvola', width: 40 }, { header: 'Super admin', width: 14, center: true }],
+          rows: c.users.map(u => [u.name, u.email, yn(u.live), yn(u.playback), yn(u.download), (u.roles || []).join(', '), yn(!!u.superAdmin)])
         }
       ]
     }));
     const sum: Col[] = [
       ...CAM_COLS, { header: 'Kamernih dozvola', width: 14, center: true }, { header: 'AD grupa', width: 12, center: true },
-      { header: 'Korisnika uživo', width: 16, center: true }, { header: 'Korisnika snimci', width: 16, center: true }
+      { header: 'Korisnika uživo', width: 16, center: true }, { header: 'Korisnika snimci', width: 16, center: true }, { header: 'Korisnika sa preuzimanjem', width: 16, center: true }
     ];
     const nameOf = new Map((tabs || []).map(t => [t.item.id, t.name]));
     addSheet(wb, logoId, 'Pregled', 'UNIPROMET DOO ČAČAK — PRISTUP PO KAMERAMA', `${stamp}   |   Broj kamera: ${rows.length}${tail}${note(rows.length)}`, sum,
       rows.map(c => {
         const info = camInfo(c.id);
         if (nameOf.has(c.id)) info[0] = { text: String(info[0]), link: link(nameOf.get(c.id)!) };
-        return [...info, c.roles.filter(r => !r.superAdmin).length, c.adGroups.length, c.users.filter(u => u.live).length, c.users.filter(u => u.playback).length];
+        return [...info, c.roles.filter(r => !r.superAdmin).length, c.adGroups.length, c.users.filter(u => u.live).length, c.users.filter(u => u.playback).length, c.users.filter(u => u.download).length];
       }));
     if (tabs) tabs.forEach(t => t.make());
     else {
       const n = rows.length;
       const tbl = (name: string, title: string, cols: Col[], r: Cell[][]) => addSheet(wb, logoId, name, `UNIPROMET DOO ČAČAK — ${title}`, `${stamp}   |   Broj kamera: ${n}   |   Redova u tabeli: ${r.length}${tail}`, cols, r);
-      tbl('Dozvole kamere', 'PRISTUP PO KAMERAMA: DOZVOLE', [...CAM_COLS, { header: 'Dozvola', width: 32 }, UZ, SN], rows.flatMap(c => c.roles.map(r => [...camInfo(c.id), r.name, yn(r.live), yn(r.playback)] as Cell[])));
+      tbl('Dozvole kamere', 'PRISTUP PO KAMERAMA: DOZVOLE', [...CAM_COLS, { header: 'Dozvola', width: 32 }, UZ, SN, PR], rows.flatMap(c => c.roles.map(r => [...camInfo(c.id), r.name, yn(r.live), yn(r.playback), yn(r.download)] as Cell[])));
       tbl('AD grupe kamera', 'PRISTUP PO KAMERAMA: AD GRUPE', [...CAM_COLS, { header: 'AD grupa', width: 36 }, { header: 'Preko dozvole', width: 32 }],
         rows.flatMap(c => c.roles.flatMap(r => (overview.roles.find(x => x.id === r.id)?.groups || []).map(g => [...camInfo(c.id), g.name, r.name] as Cell[]))));
-      tbl('Korisnici kamera', 'PRISTUP PO KAMERAMA: KORISNICI', [...CAM_COLS, { header: 'Korisnik', width: 30 }, { header: 'E-pošta', width: 38 }, UZ, SN, { header: 'Preko dozvola', width: 40 }, { header: 'Super admin', width: 14, center: true }],
-        rows.flatMap(c => c.users.map(u => [...camInfo(c.id), u.name, u.email, yn(u.live), yn(u.playback), (u.roles || []).join(', '), yn(!!u.superAdmin)] as Cell[])));
+      tbl('Korisnici kamera', 'PRISTUP PO KAMERAMA: KORISNICI', [...CAM_COLS, { header: 'Korisnik', width: 30 }, { header: 'E-pošta', width: 38 }, UZ, SN, PR, { header: 'Preko dozvola', width: 40 }, { header: 'Super admin', width: 14, center: true }],
+        rows.flatMap(c => c.users.map(u => [...camInfo(c.id), u.name, u.email, yn(u.live), yn(u.playback), yn(u.download), (u.roles || []).join(', '), yn(!!u.superAdmin)] as Cell[])));
     }
   }
   return wb;

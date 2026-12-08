@@ -48,8 +48,8 @@
   const VIA = { all: 'sve kamere', recorder: 'snimač', camera: 'pojedinačno' };
 
   function chipHtml(permId, kind, have, via, picked) {
-    const label = kind === 'live' ? 'Uživo' : 'Snimci';
-    const icon = kind === 'live' ? 'radio' : 'history';
+    const label = kind === 'live' ? 'Uživo' : (kind === 'download' ? 'Preuzimanje' : 'Snimci');
+    const icon = kind === 'live' ? 'radio' : (kind === 'download' ? 'download' : 'history');
     if (have) {
       return `<span class="ar-tog on cpa-have" title="Već ima: ${label.toLowerCase()} (${VIA[via] || via})"><i data-lucide="${icon}"></i>${label}<small>${esc(VIA[via] || '')}</small></span>`;
     }
@@ -68,10 +68,10 @@
       return;
     }
     host.innerHTML = perms.map(p => {
-      const picked = S.picked.get(p.id) || { live: !p.viaLive, playback: !p.viaPlayback };
+      const picked = S.picked.get(p.id) || { live: !p.viaLive, playback: !p.viaPlayback, download: !p.viaDownload && !p.viaPlayback };
       S.picked.set(p.id, picked);
-      const full = !!p.viaLive && !!p.viaPlayback;
-      const anySelected = (!p.viaLive && picked.live) || (!p.viaPlayback && picked.playback);
+      const full = !!p.viaLive && !!p.viaPlayback && !!p.viaDownload;
+      const anySelected = (!p.viaLive && picked.live) || (!p.viaPlayback && picked.playback) || (!p.viaDownload && picked.download);
       const busy = S.busy.has(p.id);
       return `
         <div class="cpa-row ${full ? 'is-full' : ''}">
@@ -82,6 +82,7 @@
           <div class="cpa-row-rights">
             ${chipHtml(p.id, 'live', !!p.viaLive, p.viaLive, picked)}
             ${chipHtml(p.id, 'playback', !!p.viaPlayback, p.viaPlayback, picked)}
+            ${chipHtml(p.id, 'download', !!p.viaDownload, p.viaDownload, picked)}
           </div>
           <div class="cpa-row-act">
             ${full
@@ -124,7 +125,8 @@
       await api(`${API}/roles/${encodeURIComponent(permId)}/camera-rule`, 'POST', {
         cameraId: S.camId,
         canLive: !!(picked.live && !perm.viaLive),
-        canPlayback: !!(picked.playback && !perm.viaPlayback)
+        canPlayback: !!((picked.playback && !perm.viaPlayback) || (picked.download && !perm.viaDownload)),
+        canDownload: !!(picked.download && !perm.viaDownload)
       });
       notify(`Kamera je dodata u dozvolu „${perm.name}“.`, 'success');
       S.picked.delete(permId);
@@ -144,8 +146,12 @@
     if (pick) {
       const id = pick.getAttribute('data-cpa-perm');
       const kind = pick.getAttribute('data-cpa-kind');
-      const cur = S.picked.get(id) || { live: false, playback: false };
+      const cur = S.picked.get(id) || { live: false, playback: false, download: false };
       cur[kind] = !cur[kind];
+      const perm = (S.data.permissions || []).find(x => x.id === id) || {};
+      // Preuzimanje važi samo uz snimke
+      if (kind === 'download' && cur.download && !perm.viaPlayback) cur.playback = true;
+      if (kind === 'playback' && !cur.playback && !perm.viaPlayback) cur.download = false;
       S.picked.set(id, cur);
       render();
       return;
