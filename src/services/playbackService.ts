@@ -195,7 +195,14 @@ export async function searchCameraRecordings(
   const startTime = `${dateStr}T00:00:00Z`;
   const endTime = `${dateStr}T23:59:59Z`;
 
-  const searchXml = `<?xml version="1.0" encoding="utf-8"?>
+  // Snimač vraća najviše ~64 segmenta po odgovoru (bez obzira na maxResults), pa se
+  // rezultati moraju čitati stranicu po stranicu (searchResultPostion) dok je responseStatus "MORE".
+  // Bez toga traka arhive staje posle prvih 64 segmenata (npr. u 02:40 iako snimak ide do sada).
+  const spanRe = /<timeSpan>[\s\S]*?<startTime>([^<]+)<\/startTime>[\s\S]*?<endTime>([^<]+)<\/endTime>[\s\S]*?<\/timeSpan>/g;
+  const timeSpans: RegExpMatchArray[] = [];
+  let position = 0;
+  for (let page = 0; page < 40; page++) {
+    const searchXml = `<?xml version="1.0" encoding="utf-8"?>
 <CMSearchDescription>
   <searchID>${crypto.randomUUID()}</searchID>
   <trackList>
@@ -208,31 +215,27 @@ export async function searchCameraRecordings(
     </timeSpan>
   </timeSpanList>
   <maxResults>2000</maxResults>
-  <searchResultPostion>0</searchResultPostion>
+  <searchResultPostion>${position}</searchResultPostion>
 </CMSearchDescription>`;
 
-  const res = await nvrDigestRequest(
-    info.recorderIp,
-    80,
-    '/ISAPI/ContentMgmt/search',
-    'admin',
-    pass,
-    'POST',
-    searchXml,
-    5000
-  );
+    const res = await nvrDigestRequest(info.recorderIp, 80, '/ISAPI/ContentMgmt/search', 'admin', pass, 'POST', searchXml, 5000);
 
-  if (res.status !== 200 || !res.body) {
-    return {
-      success: false,
-      date: dateStr,
-      segments: [],
-      error: res.error || `NVR search failed with status ${res.status}`
-    };
+    if (res.status !== 200 || !res.body) {
+      if (page === 0) {
+        return { success: false, date: dateStr, segments: [], error: res.error || `NVR search failed with status ${res.status}` };
+      }
+      break; // delimičan rezultat je bolji od greške
+    }
+
+    const found = [...res.body.matchAll(spanRe)];
+    timeSpans.push(...found);
+    position += found.length;
+    const more = /<responseStatusStrg>\s*MORE\s*<\/responseStatusStrg>/i.test(res.body);
+    if (!more || found.length === 0) break;
   }
+  timeSpans.sort((x, y) => (x[1] < y[1] ? -1 : x[1] > y[1] ? 1 : 0));
 
   const segments: PlaybackSegment[] = [];
-  const timeSpans = [...res.body.matchAll(/<timeSpan>[\s\S]*?<startTime>([^<]+)<\/startTime>[\s\S]*?<endTime>([^<]+)<\/endTime>[\s\S]*?<\/timeSpan>/g)];
 
   for (const m of timeSpans) {
     const sIso = m[1].trim();
