@@ -100,6 +100,23 @@ export function initSchema(): void {
       updated_at TEXT NOT NULL
     );
 
+    -- Stanje aktivnih problema po kategoriji (kamere, snimači, WiFi, štampači) za pravilo "jutro + novi u toku dana"
+    CREATE TABLE IF NOT EXISTS alert_state (
+      category TEXT NOT NULL,
+      key TEXT NOT NULL,
+      first_seen TEXT NOT NULL,
+      last_seen TEXT NOT NULL,
+      PRIMARY KEY (category, key)
+    );
+
+    -- Jutarnji prolaz odrađen za kategoriju na dan (prvi uspešan prolaz u danu)
+    CREATE TABLE IF NOT EXISTS alert_day (
+      category TEXT NOT NULL,
+      day TEXT NOT NULL,
+      morning_at TEXT NOT NULL,
+      PRIMARY KEY (category, day)
+    );
+
     -- RF Readers (Time & Attendance RFID readers) table
     CREATE TABLE IF NOT EXISTS rf_readers (
       id TEXT PRIMARY KEY,

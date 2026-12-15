@@ -1132,6 +1132,11 @@ export interface UrgentTonersCheckResult {
  */
 export async function checkUrgentTonersAndWaste(force: boolean = true): Promise<UrgentTonersCheckResult> {
   const fleetData = await getFleetLowToners(5, force);
+  return urgentFromFleet(fleetData);
+}
+
+/** Hitna lista (punji waste, kolor toner 0%, greške) iz već dohvaćenog stanja štampača */
+export function urgentFromFleet(fleetData: FleetLowTonersResult): UrgentTonersCheckResult {
   const urgentPrinters: UrgentPrinterIssue[] = [];
   let totalWasteFullCount = 0;
   let totalZeroColorTonersCount = 0;

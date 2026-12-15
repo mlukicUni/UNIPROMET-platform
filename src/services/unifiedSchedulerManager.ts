@@ -12,7 +12,9 @@ import {
   sendOfflineWifiApsAlertEmail,
   sendOfflineRecordersAlertEmail 
 } from './mailService';
-import { checkUrgentTonersAndWaste } from './snmpService';
+import { getFleetLowToners, urgentFromFleet } from './snmpService';
+import { planAlertRun } from '../db/alertStateDb';
+import { dailyKeys, urgentKeys, filterFleetForReport, filterUrgentForReport } from './alertFleetRules';
 import { checkScheduledInventoryCameras } from './cameraScanner';
 import { pingAllRfReaders } from '../db/rfReaderDb';
 import { syncAndCheckWifiAps } from '../db/wifiApDb';
@@ -46,11 +48,18 @@ export async function executeService(service: ScheduledServiceRecord, manual = f
   try {
     // 1. Hourly Urgent Toner & Waste Alerts Service
     if (service.service_key === 'urgent_toner_alerts') {
-      const urgentData = await checkUrgentTonersAndWaste(true);
+      // Jedno skeniranje štampača; javlja se po pravilu: prvi u danu sve, ostalo samo novi
+      const fleet = await getFleetLowToners(5, true);
+      const urgentAll = urgentFromFleet(fleet);
+      const plan = planAlertRun('printers');
+      const reportKeys = new Set([...urgentKeys(urgentAll)].filter(k => plan.shouldReport(k)));
+      const urgentData = filterUrgentForReport(urgentAll, reportKeys);
       const urgentCount = urgentData.urgentPrintersCount || 0;
+      const stateKeys = [...dailyKeys(fleet), ...urgentKeys(urgentAll)];
 
       if (urgentCount > 0) {
-        const result = await sendUrgentTonerAlertEmail(service.recipients, urgentData);
+        const result = await sendUrgentTonerAlertEmail(service.recipients, { ...urgentData, subjectSuffix: plan.subjectSuffix });
+        plan.commit(stateKeys);
         const msg = `Detektovano ${urgentCount} štampača sa hitnim statusom (Puni waste kontejneri: ${urgentData.totalWasteFullCount}, Kolor toneri na 0%: ${urgentData.totalZeroColorTonersCount}). Email upozorenja uspešno poslat na: ${Array.isArray(service.recipients) ? service.recipients.join(', ') : service.recipients}`;
 
         updateServiceLastRun(service.id, 'Upozorenje poslato (250 OK)', msg);
@@ -65,7 +74,10 @@ export async function executeService(service: ScheduledServiceRecord, manual = f
 
         return { success: true, serviceName: service.name, urgentCount, details: result };
       } else {
-        const msg = `Svi štampači (${urgentData.totalPrinters}) su uredni. Nema prepunjenih waste kontejnera niti kolor tonera na 0%. Nema potrebe za slanjem emaila.`;
+        plan.commit(stateKeys);
+        const msg = urgentAll.urgentPrintersCount > 0
+          ? `Hitni problemi štampača (${urgentAll.urgentPrintersCount}) su već javljeni ranije danas. Nema novih, email nije poslat.`
+          : `Svi štampači (${urgentData.totalPrinters}) su uredni. Nema prepunjenih waste kontejnera niti kolor tonera na 0%. Nema potrebe za slanjem emaila.`;
         updateServiceLastRun(service.id, 'Sve uredno (0 hitnih)', msg);
 
         serverLogs.push({
@@ -82,7 +94,25 @@ export async function executeService(service: ScheduledServiceRecord, manual = f
 
     // 2. Standard Daily Toner Alerts Service (07:00h)
     if (service.service_key === 'toner_alerts' || (service.target_type === 'printers' && service.service_key !== 'urgent_toner_alerts')) {
-      const result = await sendLowTonersAlertEmail(service.recipients);
+      // Jutro (prvi prolaz u danu): sve aktivne probleme; ostali prolazi: samo nove
+      const fleet = await getFleetLowToners(5, true);
+      const urgentAll = urgentFromFleet(fleet);
+      const plan = planAlertRun('printers');
+      const dailyAll = dailyKeys(fleet);
+      const reportKeys = new Set([...dailyAll].filter(k => plan.shouldReport(k)));
+      const stateKeys = [...dailyAll, ...urgentKeys(urgentAll)];
+
+      if (plan.mode !== 'morning' && reportKeys.size === 0) {
+        plan.commit(stateKeys);
+        const msg = 'Nema novih problema štampača u toku dana. Email nije poslat.';
+        updateServiceLastRun(service.id, 'Nema novih', msg);
+        serverLogs.push({ id: serverLogs.length + 1, timestamp: new Date().toISOString(), level: 'info', message: `${triggerPrefix} ${service.name}: ${msg}`, source: 'Scheduler' });
+        return { success: true, serviceName: service.name, message: msg };
+      }
+
+      const reportData = filterFleetForReport(fleet, reportKeys);
+      const result = await sendLowTonersAlertEmail(service.recipients, { ...reportData, subjectSuffix: plan.subjectSuffix });
+      plan.commit(stateKeys);
       const msg = `Poslat izveštaj o ${result.criticalCount} kritičnih tonera na: ${Array.isArray(service.recipients) ? service.recipients.join(', ') : service.recipients}`;
       
       updateServiceLastRun(service.id, 'Uspešno (250 OK)', msg);
@@ -101,9 +131,19 @@ export async function executeService(service: ScheduledServiceRecord, manual = f
     if (service.target_type === 'cameras' || service.service_key === 'camera_offline_alerts') {
       const offlineData = await checkScheduledInventoryCameras();
       const offlineCount = offlineData.offlineCount || 0;
+      const plan = planAlertRun('cameras');
+      const keyOf = (c: any) => `camera:${c.id || c.ip}`;
+      const allKeys = (offlineData.offlineCameras || []).map(keyOf);
+      const toReport = (offlineData.offlineCameras || []).filter((c: any) => plan.shouldReport(keyOf(c)));
 
-      if (offlineCount > 0) {
-        const result = await sendOfflineCamerasAlertEmail(service.recipients, offlineData);
+      if (toReport.length > 0) {
+        const result = await sendOfflineCamerasAlertEmail(service.recipients, {
+          ...offlineData,
+          offlineCameras: toReport,
+          offlineCount: toReport.length,
+          subjectSuffix: plan.subjectSuffix
+        });
+        plan.commit(allKeys);
         const msg = `Detektovano ${offlineCount} offline kamera. Email upozorenja uspešno poslat na: ${Array.isArray(service.recipients) ? service.recipients.join(', ') : service.recipients}`;
         
         updateServiceLastRun(service.id, 'Upozorenje poslato (250 OK)', msg);
@@ -118,7 +158,10 @@ export async function executeService(service: ScheduledServiceRecord, manual = f
 
         return { success: true, serviceName: service.name, offlineCount, details: result };
       } else {
-        const msg = `Sve kamere (${offlineData.inventoryTotalCount}) su online na mreži. Nema potrebe za slanjem emaila.`;
+        plan.commit(allKeys);
+        const msg = offlineCount > 0
+          ? `Nema novih offline kamera u toku dana (${offlineCount} već javljene). Email nije poslat.`
+          : `Sve kamere (${offlineData.inventoryTotalCount}) su online na mreži. Nema potrebe za slanjem emaila.`;
         updateServiceLastRun(service.id, 'Sve online (Uredno)', msg);
 
         serverLogs.push({
@@ -175,12 +218,18 @@ export async function executeService(service: ScheduledServiceRecord, manual = f
 
     if (service.target_type === 'wifi_aps' || service.service_key === 'wifi_ap_alerts') {
       const { allAps, offlineAps, totalAps, offlineCount } = await syncAndCheckWifiAps();
+      const plan = planAlertRun('wifi');
+      const keyOf = (ap: any) => `wifi:${ap.id}`;
+      const allKeys = offlineAps.map(keyOf);
+      const toReport = offlineAps.filter((ap: any) => plan.shouldReport(keyOf(ap)));
 
-      if (offlineCount > 0) {
+      if (toReport.length > 0) {
         const result = await sendOfflineWifiApsAlertEmail(service.recipients, {
-          offlineAps,
-          totalAps
+          offlineAps: toReport,
+          totalAps,
+          subjectSuffix: plan.subjectSuffix
         });
+        plan.commit(allKeys);
         const msg = `Detektovano ${offlineCount} offline WiFi AP uređaja (${totalAps} ukupno). Email upozorenja poslat na: ${Array.isArray(service.recipients) ? service.recipients.join(', ') : service.recipients}`;
         
         updateServiceLastRun(service.id, 'Upozorenje poslato (250 OK)', msg);
@@ -195,7 +244,10 @@ export async function executeService(service: ScheduledServiceRecord, manual = f
 
         return { success: true, serviceName: service.name, offlineCount, totalAps, details: result };
       } else {
-        const msg = `Svih ${totalAps} WiFi pristupnih tačaka (Aruba AP) je online i u funkciji. Nema potrebe za slanjem emaila.`;
+        plan.commit(allKeys);
+        const msg = offlineCount > 0
+          ? `Nema novih offline WiFi AP u toku dana (${offlineCount} već javljeni). Email nije poslat.`
+          : `Svih ${totalAps} WiFi pristupnih tačaka (Aruba AP) je online i u funkciji. Nema potrebe za slanjem emaila.`;
         updateServiceLastRun(service.id, 'Svi online (Uredno)', msg);
 
         serverLogs.push({
@@ -212,12 +264,18 @@ export async function executeService(service: ScheduledServiceRecord, manual = f
 
     if (service.target_type === 'recorders' || service.service_key === 'recorder_offline_alerts') {
       const { allRecorders, offlineRecorders, total, offlineCount } = await checkAllRecordersStatus();
+      const plan = planAlertRun('recorders');
+      const keyOf = (r: any) => `recorder:${r.id}`;
+      const allKeys = offlineRecorders.map(keyOf);
+      const toReport = offlineRecorders.filter((r: any) => plan.shouldReport(keyOf(r)));
 
-      if (offlineCount > 0) {
+      if (toReport.length > 0) {
         const result = await sendOfflineRecordersAlertEmail(service.recipients, {
-          offlineRecorders,
-          total
+          offlineRecorders: toReport,
+          total,
+          subjectSuffix: plan.subjectSuffix
         });
+        plan.commit(allKeys);
         const msg = `Detektovano ${offlineCount} offline NVR snimača (${total} ukupno). Email upozorenja poslat na: ${Array.isArray(service.recipients) ? service.recipients.join(', ') : service.recipients}`;
         
         updateServiceLastRun(service.id, 'Upozorenje poslato (250 OK)', msg);
@@ -232,7 +290,10 @@ export async function executeService(service: ScheduledServiceRecord, manual = f
 
         return { success: true, serviceName: service.name, offlineCount, total, details: result };
       } else {
-        const msg = `Svih ${total} NVR/DVR video snimača je online i WebUI je dostupan. Nema potrebe za slanjem emaila.`;
+        plan.commit(allKeys);
+        const msg = offlineCount > 0
+          ? `Nema novih offline snimača u toku dana (${offlineCount} već javljeni). Email nije poslat.`
+          : `Svih ${total} NVR/DVR video snimača je online i WebUI je dostupan. Nema potrebe za slanjem emaila.`;
         updateServiceLastRun(service.id, 'Svi online (Uredno)', msg);
 
         serverLogs.push({
