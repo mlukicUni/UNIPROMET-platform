@@ -13,6 +13,10 @@ Verzija se vidi na platformi (bočna traka i Kontrolna tabla → informacije o s
 
 ## [Neobjavljeno]
 
+## [1.3.32.1] - 2026-12-15
+
+- Log video gateway-a: lozinka se sada maskira i u URL-enkodovanom obliku adrese (rtsp%3A%2F%2F...) kada sadrži specijalne znakove (npr. # ili @, enkodovane kao %23 i %40); ranije je takva lozinka ostajala vidljiva u logu
+
 ## [1.3.32] - 2026-12-15
 
 - Automatska upozorenja (kamere, snimači, WiFi AP, štampači): jutarnji prolaz šalje sve trenutno aktivne probleme (prvi uspešan prolaz u danu), a ostali prolazi u toku dana šalju samo nove probleme. Problem koji nestane pa se vrati istog dana javlja se kao nov. Sledećeg dana, ako problem ostane, javlja se opet u jutarnjem mejlu. RF čitači ostaju kakvi jesu. Stanje se čuva u novim tabelama `alert_state` i `alert_day`; naslov mejla pokazuje „svi aktivni problemi" ili „novi problemi". Dnevni izveštaj o tonerima (07:20) i urgentni servis dele stanje štampača.

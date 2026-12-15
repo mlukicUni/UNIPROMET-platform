@@ -12,7 +12,8 @@ const GATEWAY_PORT = 1984;
 export function maskRtspCredentials(text: string): string {
   return text
     .replace(/(rtsps?:\/\/[^:\/\s@]+:)[^@\s]+@/gi, '$1***@')
-    .replace(/(rtsps?%3A%2F%2F[^%\s]+?%3A)[^%\s]+?%40/gi, '$1***%40');
+    // URL-enkodovan oblik: korisnik i lozinka mogu sadržati %XX; lozinka se maskira do poslednjeg %40 (znak @) u istom tokenu
+    .replace(/(rtsps?%3A%2F%2F(?:[^%\s&]|%(?!3A))+?%3A)[^\s&]*%40/gi, '$1***%40');
 }
 
 /** Isto upozorenje (bez vremena i izvornog porta) se u logu pojavi najviše jednom na 10 minuta */
