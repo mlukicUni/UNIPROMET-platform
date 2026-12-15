@@ -8,6 +8,49 @@ let isStarting = false;
 
 const GATEWAY_PORT = 1984;
 
+/** Lozinka iz RTSP adrese ne sme u log: rtsp://korisnik:***@host (i URL-enkodovan oblik u src= parametru) */
+export function maskRtspCredentials(text: string): string {
+  return text
+    .replace(/(rtsps?:\/\/[^:\/\s@]+:)[^@\s]+@/gi, '$1***@')
+    .replace(/(rtsps?%3A%2F%2F[^%\s]+?%3A)[^%\s]+?%40/gi, '$1***%40');
+}
+
+/** Isto upozorenje (bez vremena i izvornog porta) se u logu pojavi najviše jednom na 10 minuta */
+const GATEWAY_LOG_WINDOW_MS = 10 * 60 * 1000;
+const gatewayLogSeen = new Map<string, { last: number; suppressed: number }>();
+
+function gatewayLogKey(line: string): string {
+  return line
+    .replace(/^\S+\s+\d{2}:\d{2}:\d{2}(\.\d+)?\s*/, '')
+    .replace(/:\d{2,5}->/g, '->')
+    .replace(/\b\d{2}:\d{2}:\d{2}(\.\d+)?\b/g, '');
+}
+
+/** Prosleđuje redove go2rtc izlaza u log: maskira lozinke i ograničava ponavljanja */
+function logGatewayOutput(level: 'warn' | 'error', raw: string, prefix: string): void {
+  const now = Date.now();
+  for (const rawLine of raw.split(/\r?\n/)) {
+    const line = maskRtspCredentials(rawLine.trim());
+    if (!line) continue;
+    if (level === 'warn' && !(line.includes('ERR') || line.includes('WRN'))) continue;
+
+    const key = gatewayLogKey(line);
+    const seen = gatewayLogSeen.get(key);
+    if (seen && now - seen.last < GATEWAY_LOG_WINDOW_MS) {
+      seen.suppressed++;
+      continue;
+    }
+    const note = seen && seen.suppressed > 0 ? ` (ponovljeno još ${seen.suppressed} puta u poslednjih 10 min)` : '';
+    gatewayLogSeen.set(key, { last: now, suppressed: 0 });
+    if (gatewayLogSeen.size > 500) {
+      for (const [k, v] of gatewayLogSeen) if (now - v.last > GATEWAY_LOG_WINDOW_MS) gatewayLogSeen.delete(k);
+    }
+
+    if (level === 'warn') console.warn(`${prefix} ${line}${note}`);
+    else console.error(`${prefix} ${line}${note}`);
+  }
+}
+
 /**
  * Checks if go2rtc is responding on port 1984.
  */
@@ -229,14 +272,11 @@ export async function startVideoGateway(): Promise<boolean> {
     });
 
     gatewayProcess.stdout?.on('data', (data) => {
-      const msg = data.toString().trim();
-      if (msg.includes('ERR') || msg.includes('WRN')) {
-        console.warn(`[VideoGateway] ${msg}`);
-      }
+      logGatewayOutput('warn', data.toString(), '[VideoGateway]');
     });
 
     gatewayProcess.stderr?.on('data', (data) => {
-      console.error(`[VideoGateway Error] ${data.toString().trim()}`);
+      logGatewayOutput('error', data.toString(), '[VideoGateway Error]');
     });
 
     gatewayProcess.on('exit', (code, signal) => {

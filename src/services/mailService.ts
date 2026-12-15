@@ -415,7 +415,7 @@ Detalji na centralnom admin portalu: ${publicUrl()}`;
   const mailOptions = {
     from: `"${SMTP_CONFIG.senderName}" <${SMTP_CONFIG.sender}>`,
     to: toAddress,
-    subject: emailSubject,
+    subject: emailSubject + ((data && data.subjectSuffix) || ''),
     text: textBody,
     html: `
       <!DOCTYPE html>
@@ -592,7 +592,7 @@ export async function sendOfflineCamerasAlertEmail(
   const mailOptions = {
     from: `"${SMTP_CONFIG.senderName}" <${SMTP_CONFIG.sender}>`,
     to: toAddress,
-    subject: `⚠️ UNIPROMET - Upozorenje: ${offlineCount} nedostupnih kamera na mreži`,
+    subject: `⚠️ UNIPROMET - Upozorenje: ${offlineCount} nedostupnih kamera na mreži${data.subjectSuffix || ''}`,
     text: `UNIPROMET DOO ČAČAK\nIZVEŠTAJ: NEDOSTUPNE KAMERE NA MREŽI\nDatum: ${nowStr}\nUkupno u evidenciji: ${totalInventory}\nNedostupnih kamera: ${offlineCount}\n\nSpisak kamera:\n${textCamerasList}\n\nDetalji na admin portalu: ${publicUrl()}\nNa svetloj strani puta.`,
     html: `
       <!DOCTYPE html>
@@ -887,7 +887,7 @@ export async function sendOfflineRfReadersAlertEmail(
  */
 export async function sendOfflineWifiApsAlertEmail(
   recipient: string | string[] = DEFAULT_ADMIN_RECIPIENTS,
-  offlineData?: { offlineAps: any[]; totalAps?: number }
+  offlineData?: { offlineAps: any[]; totalAps?: number; subjectSuffix?: string }
 ) {
   const transporter = getMailTransport();
   const toAddress = Array.isArray(recipient) ? recipient.join(', ') : recipient;
@@ -968,7 +968,7 @@ export async function sendOfflineWifiApsAlertEmail(
   const mailOptions = {
     from: `"${SMTP_CONFIG.senderName}" <${SMTP_CONFIG.sender}>`,
     to: toAddress,
-    subject: `⚠️ UNIPROMET - Upozorenje: ${offlineCount} nedostupnih WiFi AP uređaja (Aruba Mreža)`,
+    subject: `⚠️ UNIPROMET - Upozorenje: ${offlineCount} nedostupnih WiFi AP uređaja (Aruba Mreža)${data.subjectSuffix || ''}`,
     text: `UNIPROMET DOO ČAČAK\nIZVEŠTAJ: NEDOSTUPNE WIFI PRISTUPNE TAČKE (ARUBA AP)\nDatum: ${nowStr}\nUkupno AP uređaja u mreži: ${totalCount}\nNedostupnih AP tačaka: ${offlineCount}\n\nSpisak uređaja bez odziva:\n${textApList}\n\nDetalji na admin portalu: ${publicUrl()}\nNa svetloj strani puta.`,
     html: `
       <!DOCTYPE html>
@@ -1156,7 +1156,7 @@ export async function sendOfflineRecordersAlertEmail(
   const mailOptions = {
     from: `"${SMTP_CONFIG.senderName}" <${SMTP_CONFIG.sender}>`,
     to: toAddress,
-    subject: `⚠️ UNIPROMET - Upozorenje: ${offlineCount} nedostupnih video snimača (NVR/DVR)`,
+    subject: `⚠️ UNIPROMET - Upozorenje: ${offlineCount} nedostupnih video snimača (NVR/DVR)${data.subjectSuffix || ''}`,
     text: `UNIPROMET DOO ČAČAK\nIZVEŠTAJ: NEDOSTUPNI VIDEO SNIMAČI NA MREŽI\nDatum: ${nowStr}\nUkupno u evidenciji: ${totalRecorders}\nNedostupnih snimača: ${offlineCount}\n\nSpisak snimača:\n${textList}\n\nDetalji na admin portalu: ${publicUrl()}\nNa svetloj strani puta.`,
     html: `
       <!DOCTYPE html>
@@ -1427,7 +1427,7 @@ UNIPROMET Služba za IT`;
   const mailOptions = {
     from: `"${SMTP_CONFIG.senderName}" <${SMTP_CONFIG.sender}>`,
     to: toAddress,
-    subject: emailSubject,
+    subject: emailSubject + ((data && data.subjectSuffix) || ''),
     text: textBody,
     html: `
       <!DOCTYPE html>
@@ -1699,7 +1699,7 @@ Centralni Admin Panel: ${publicUrl()}`;
   const mailOptions = {
     from: `"${SMTP_CONFIG.senderName}" <${SMTP_CONFIG.sender}>`,
     to: toAddress,
-    subject: emailSubject,
+    subject: emailSubject + ((data && data.subjectSuffix) || ''),
     text: textBody,
     html: `
       <!DOCTYPE html>
