@@ -13,6 +13,10 @@ Verzija se vidi na platformi (bočna traka i Kontrolna tabla → informacije o s
 
 ## [Neobjavljeno]
 
+## [1.3.32.2] - 2026-12-15
+
+- Video nadzor, arhiva: traka sa zelenom arhivom je za kamere sa mnogo snimljenih segmenata (npr. „CI - unutra 3“) stajala posle prvih 64 segmenata dana (npr. u 02:40), iako je snimač snimao do sada. Snimač vraća rezultate pretrage po stranicama, a aplikacija je čitala samo prvu; sada čita sve stranice. Snimak je na snimaču bio sačuvan, pa ništa nije izgubljeno.
+
 ## [1.3.32.1] - 2026-12-15
 
 - Log video gateway-a: lozinka se sada maskira i u URL-enkodovanom obliku adrese (rtsp%3A%2F%2F...) kada sadrži specijalne znakove (npr. # ili @, enkodovane kao %23 i %40); ranije je takva lozinka ostajala vidljiva u logu
