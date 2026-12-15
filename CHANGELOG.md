@@ -13,6 +13,11 @@ Verzija se vidi na platformi (bočna traka i Kontrolna tabla → informacije o s
 
 ## [Neobjavljeno]
 
+## [1.3.32] - 2026-12-15
+
+- Automatska upozorenja (kamere, snimači, WiFi AP, štampači): jutarnji prolaz šalje sve trenutno aktivne probleme (prvi uspešan prolaz u danu), a ostali prolazi u toku dana šalju samo nove probleme. Problem koji nestane pa se vrati istog dana javlja se kao nov. Sledećeg dana, ako problem ostane, javlja se opet u jutarnjem mejlu. RF čitači ostaju kakvi jesu. Stanje se čuva u novim tabelama `alert_state` i `alert_day`; naslov mejla pokazuje „svi aktivni problemi" ili „novi problemi". Dnevni izveštaj o tonerima (07:20) i urgentni servis dele stanje štampača.
+- Sigurnost logova video gateway-a: lozinke kamera više se ne ispisuju u logu (RTSP adrese se prikazuju kao `korisnik:***@`), a isto upozorenje o nedostupnoj kameri se u logu javlja najviše jednom na 10 minuta, uz napomenu koliko je puta ponovljeno.
+
 ## [1.3.31] - 2026-12-08
 
 - Kamerne dozvole: posebno pravo „Preuzimanje“ odvojeno od „Snimci“ (VIDEO NADZOR → Dozvole za pristup)
