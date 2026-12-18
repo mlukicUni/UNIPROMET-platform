@@ -13,6 +13,10 @@ Verzija se vidi na platformi (bočna traka i Kontrolna tabla → informacije o s
 
 ## [Neobjavljeno]
 
+## [1.3.32.3] - 2026-12-18
+
+- Evidencija opreme, kartica opreme: deo sa tehničkim podacima sada prikazuje sva popunjena polja (matična ploča, procesor, RAM, disk, grafička karta, operativni sistem, IP adresa, gateway, MAC, CD-DVD, monitor, zvučnici, TV karta, modem, radio), svako u svom polju. Prazna polja se više ne prikazuju (ranije su stajale crtice „—“), a operativni sistem i IP adresa, kao i disk i matična ploča, više ne dele jedno polje.
+
 ## [1.3.32.2] - 2026-12-15
 
 - Video nadzor, arhiva: traka sa zelenom arhivom je za kamere sa mnogo snimljenih segmenata (npr. „CI - unutra 3“) stajala posle prvih 64 segmenata dana (npr. u 02:40), iako je snimač snimao do sada. Snimač vraća rezultate pretrage po stranicama, a aplikacija je čitala samo prvu; sada čita sve stranice. Snimak je na snimaču bio sačuvan, pa ništa nije izgubljeno.

@@ -2054,52 +2054,45 @@
       const hwSection = document.getElementById('card-hardware-section');
       if (hwSection) {
         const details = item.details || {};
+        // Prikazuju se samo polja koja imaju vrednost; prazna se izostavljaju.
+        const val = (v) => (v === null || v === undefined) ? '' : String(v).trim();
+        const tile = (label, value, opts = {}) => {
+          const v = val(value);
+          if (!v) return '';
+          const icon = opts.icon ? `<i data-lucide="${opts.icon}" style="width: 14px; height: 14px; color: ${opts.iconColor || '#94a3b8'};"></i>` : '';
+          return `
+            <div style="background: rgba(255,255,255,0.02); border: 1px solid rgba(255,255,255,0.06); padding: 12px; border-radius: 10px;">
+              <div style="font-size: 0.72rem; color: #64748b; text-transform: uppercase; font-weight: 600;">${label}</div>
+              <div style="font-size: 0.9rem; font-weight: 600; color: ${opts.color || '#e2e8f0'}; margin-top: 2px; display: flex; align-items: center; gap: 6px; word-break: break-word;">
+                ${icon}${escapeHtml(v)}
+              </div>
+            </div>`;
+        };
+        const lokacija = val(item.location_name) ? `${val(item.location_name)}${val(item.room_name) ? ` (${val(item.room_name)})` : ''}` : val(item.room_name);
+        const datum = val(item.date_arrived) ? (item.date_arrived.includes('T') ? item.date_arrived.split('T')[0] : item.date_arrived) : '';
+        const disk = [val(details.disk_type), val(details.disk_capacity)].filter(Boolean).join(' ');
+        const tiles = [
+          tile('Lokacija & Soba', lokacija),
+          tile('Gde je kupljeno (Dobavljač)', item.date_purchased, { icon: 'shopping-bag', iconColor: 'var(--yellow-primary)', color: 'var(--yellow-primary)' }),
+          tile('Datum Nabavke / Prispeća', datum, { icon: 'calendar' }),
+          tile('Matična ploča', details.motherboard),
+          tile('Procesor', details.processor),
+          tile('RAM', details.ram),
+          tile('Disk', disk),
+          tile('Grafička karta', details.gpu),
+          tile('Operativni sistem', details.os),
+          tile('IP adresa', details.ip_address),
+          tile('Gateway', details.gateway),
+          tile('Mrežna (MAC)', details.mac_address),
+          tile('CD-DVD', details.cd),
+          tile('Monitor', details.monitor),
+          tile('Zvučnici', details.speakers),
+          tile('TV karta', details.tv_card),
+          tile('Modem', details.modem),
+          tile('Radio', details.radio)
+        ].join('');
         hwSection.innerHTML = `
-          <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px;">
-            <div style="background: rgba(255,255,255,0.02); border: 1px solid rgba(255,255,255,0.06); padding: 12px; border-radius: 10px;">
-              <div style="font-size: 0.72rem; color: #64748b; text-transform: uppercase; font-weight: 600;">Lokacija & Soba</div>
-              <div style="font-size: 0.9rem; font-weight: 600; color: #e2e8f0; margin-top: 2px;">
-                ${escapeHtml(item.location_name || '—')} ${item.room_name ? `(${escapeHtml(item.room_name)})` : ''}
-              </div>
-            </div>
-
-            <div style="background: rgba(255,255,255,0.02); border: 1px solid rgba(255,255,255,0.06); padding: 12px; border-radius: 10px;">
-              <div style="font-size: 0.72rem; color: #64748b; text-transform: uppercase; font-weight: 600;">Gde je kupljeno (Dobavljač)</div>
-              <div style="font-size: 0.9rem; font-weight: 600; color: var(--yellow-primary); margin-top: 2px; display: flex; align-items: center; gap: 6px;">
-                <i data-lucide="shopping-bag" style="width: 14px; height: 14px;"></i>
-                ${escapeHtml(item.date_purchased || '—')}
-              </div>
-            </div>
-
-            <div style="background: rgba(255,255,255,0.02); border: 1px solid rgba(255,255,255,0.06); padding: 12px; border-radius: 10px;">
-              <div style="font-size: 0.72rem; color: #64748b; text-transform: uppercase; font-weight: 600;">Operativni sistem / IP</div>
-              <div style="font-size: 0.9rem; font-weight: 600; color: #e2e8f0; margin-top: 2px;">
-                ${details.os ? escapeHtml(details.os) : (details.ip_address ? escapeHtml(details.ip_address) : '—')}
-              </div>
-            </div>
-
-            <div style="background: rgba(255,255,255,0.02); border: 1px solid rgba(255,255,255,0.06); padding: 12px; border-radius: 10px;">
-              <div style="font-size: 0.72rem; color: #64748b; text-transform: uppercase; font-weight: 600;">Procesor / RAM</div>
-              <div style="font-size: 0.9rem; font-weight: 600; color: #e2e8f0; margin-top: 2px;">
-                ${details.processor || '—'} ${details.ram ? `(${details.ram})` : ''}
-              </div>
-            </div>
-
-            <div style="background: rgba(255,255,255,0.02); border: 1px solid rgba(255,255,255,0.06); padding: 12px; border-radius: 10px;">
-              <div style="font-size: 0.72rem; color: #64748b; text-transform: uppercase; font-weight: 600;">Disk / Matična</div>
-              <div style="font-size: 0.9rem; font-weight: 600; color: #e2e8f0; margin-top: 2px;">
-                ${details.disk_capacity ? `${details.disk_type || ''} ${details.disk_capacity}` : (details.motherboard || '—')}
-              </div>
-            </div>
-
-            <div style="background: rgba(255,255,255,0.02); border: 1px solid rgba(255,255,255,0.06); padding: 12px; border-radius: 10px;">
-              <div style="font-size: 0.72rem; color: #64748b; text-transform: uppercase; font-weight: 600;">Datum Nabavke / Prispeća</div>
-              <div style="font-size: 0.9rem; font-weight: 600; color: #e2e8f0; margin-top: 2px; display: flex; align-items: center; gap: 6px;">
-                <i data-lucide="calendar" style="width: 14px; height: 14px; color: #94a3b8;"></i>
-                ${item.date_arrived ? escapeHtml(item.date_arrived.includes('T') ? item.date_arrived.split('T')[0] : item.date_arrived) : '—'}
-              </div>
-            </div>
-          </div>
+          ${tiles ? `<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px;">${tiles}</div>` : ''}
 
           ${item.comment ? `
             <div style="margin-top: 12px; background: rgba(255,184,0,0.04); border: 1px solid rgba(255,184,0,0.15); padding: 12px; border-radius: 10px; font-size: 0.85rem; color: #cbd5e1;">
