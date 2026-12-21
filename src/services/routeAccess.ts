@@ -345,7 +345,7 @@ function hasVideoContext(access: EffectiveAccess): boolean {
 const GATEWAY_ALLOWED_PATHS = new Set(['/ws', '/stream.mp4', '/frame.jpeg', '/frame.mp4', '/webrtc', '/stream.m3u8']);
 // Adrese koje pregledač može da sačuva kao fajl: za snimke traže pravo „Preuzimanje“ (pregled ide preko /ws i /webrtc)
 const GATEWAY_DOWNLOADABLE_PATHS = new Set(['/stream.mp4', '/stream.m3u8']);
-const STREAM_NAME_RE = /^(cam|playback|export)_(\d{1,3}(?:_\d{1,3}){3})(?:~ch(\d{1,3}))?(?:_(?:sub|main))?(?:_\d+)?$/;
+const STREAM_NAME_RE = /^(cam|playback|export)_(\d{1,3}(?:_\d{1,3}){3})(?:~ch(\d{1,3}))?(?:_(?:sub|main))?(?:_h264)?(?:_\d+)?$/;
 
 /**
  * Proverava da li korisnik sme da otvori stream kroz go2rtc gateway.

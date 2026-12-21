@@ -41,19 +41,21 @@ const HTTPS_PORT = parseInt(process.env.HTTPS_PORT || '3443', 10);
  * This completely shields camera credentials from the browser/frontend!
  */
 function resolveGatewayTargetPath(targetUrl: string): string {
-  return targetUrl.replace(/src=cam_([0-9_]+?)(?:~ch(\d{1,3}))?_(main|sub)(?![a-z0-9_])/g, (_, ipUnder, analogCh, streamType) => {
+  return targetUrl.replace(/src=cam_([0-9_]+?)(?:~ch(\d{1,3}))?_(main|sub)(_h264)?(?![a-z0-9_])/g, (_, ipUnder, analogCh, streamType, h264) => {
+    // Oznaka _h264: go2rtc pretvara H.265 u H.264 (ffmpeg) za pregledače koji ne prikazuju H.265
+    const wrap = (rtsp: string) => `src=${encodeURIComponent(h264 ? `ffmpeg:${rtsp}#video=h264` : rtsp)}`;
     const ip = ipUnder.replace(/_/g, '.');
     if (analogCh) {
       // Analogni kanal: tok se uzima sa snimača (njegova adresa, RTSP port, lozinka)
       const rec = getRecorderEndpointByIp(ip);
       const { user, pass } = getCameraCredentials(`${ip}~ch${analogCh}`);
       const rtsp = `rtsp://${user}:${encodeURIComponent(pass)}@${ip}:${rec?.rtspPort || 554}${analogRtspPath(parseInt(analogCh, 10), streamType)}`;
-      return `src=${encodeURIComponent(rtsp)}`;
+      return wrap(rtsp);
     }
     const ch = streamType === 'main' ? '101' : '102';
     const { user, pass } = getCameraCredentials(ip);
     const rtsp = `rtsp://${user}:${encodeURIComponent(pass)}@${ip}:554/Streaming/Channels/${ch}`;
-    return `src=${encodeURIComponent(rtsp)}`;
+    return wrap(rtsp);
   });
 }
 
@@ -300,6 +302,10 @@ function isWebSocketStreamAllowed(req: http.IncomingMessage): boolean {
   }
 }
 
+// Pretvaranje H.265 → H.264 troši procesor servera: najviše toliko istovremenih pretvorenih tokova (H264_MAX_STREAMS, podrazumevano 6)
+let activeTranscodes = 0;
+const H264_MAX_STREAMS = Math.max(1, parseInt(process.env.H264_MAX_STREAMS || '6', 10) || 6);
+
 function attachWebSocketProxy(server: http.Server | https.Server) {
   server.on('upgrade', (req, socket, head) => {
     if (req.url && req.url.startsWith('/api/video-gateway/ws')) {
@@ -309,6 +315,19 @@ function attachWebSocketProxy(server: http.Server | https.Server) {
         return;
       }
       const targetPath = resolveGatewayTargetPath(req.url.replace('/api/video-gateway/ws', '/api/ws'));
+      const transcoded = /src=cam_[0-9_~ch]+_(?:main|sub)_h264(?![a-z0-9_])/.test(req.url);
+      if (transcoded) {
+        if (activeTranscodes >= H264_MAX_STREAMS) {
+          console.warn(`[VideoGateway] Dostignut broj istovremenih H.264 pretvaranja (${H264_MAX_STREAMS}), tok odbijen`);
+          socket.write('HTTP/1.1 503 Service Unavailable\r\nConnection: close\r\nContent-Length: 0\r\n\r\n');
+          socket.destroy();
+          return;
+        }
+        activeTranscodes++;
+        let released = false;
+        const release = () => { if (!released) { released = true; activeTranscodes = Math.max(0, activeTranscodes - 1); } };
+        socket.on('close', release);
+      }
       const proxySocket = net.connect(1984, '127.0.0.1', () => {
         let rawReq = `${req.method} ${targetPath} HTTP/1.1\r\n`;
         for (const [k, v] of Object.entries(req.headers)) {

@@ -266,7 +266,26 @@ export async function startVideoGateway(): Promise<boolean> {
 
     console.log(`[VideoGateway] Starting go2rtc gateway [${process.platform}/${process.arch}] from ${binPath}...`);
 
-    gatewayProcess = spawn(binPath, ['-c', configPath], {
+    // ffmpeg treba go2rtc-u za pretvaranje H.265 u H.264 (samo za gledaoce bez podrške za H.265 u pregledaču)
+    const gwArgs = ['-c', configPath];
+    try {
+      let ff = (await import('./clipExportService')).ffmpegPath();
+      // go2rtc razdvaja putanju po razmacima (a naša fascikla ih ima), pa se šalje relativna putanja u odnosu na radnu fasciklu
+      if (ff && path.isAbsolute(ff) && ff.startsWith(process.cwd())) ff = path.relative(process.cwd(), ff);
+      if (ff && /\s/.test(ff)) {
+        console.warn(`[VideoGateway] Putanja do ffmpeg-a sadrži razmake (${ff}): pretvaranje H.265 u H.264 nije dostupno. Postavite FFMPEG_PATH bez razmaka.`);
+        ff = null;
+      }
+      if (ff) {
+        gwArgs.push('-c', `ffmpeg.bin=${ff}`);
+        console.log('[VideoGateway] ffmpeg pronađen: pretvaranje H.265 u H.264 je dostupno');
+      } else {
+        console.warn('[VideoGateway] ffmpeg NIJE pronađen: pretvaranje H.265 u H.264 nije dostupno (instalirajte ffmpeg ili postavite FFMPEG_PATH)');
+      }
+    } catch { console.warn('[VideoGateway] ffmpeg nije dostupan: pretvaranje H.265 u H.264 nije dostupno'); }
+
+    gatewayProcess = spawn(binPath, gwArgs, {
+      cwd: process.cwd(),
       stdio: ['ignore', 'pipe', 'pipe'],
       detached: false,
       windowsHide: true
