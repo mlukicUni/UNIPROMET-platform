@@ -13,6 +13,10 @@ Verzija se vidi na platformi (bočna traka i Kontrolna tabla → informacije o s
 
 ## [Neobjavljeno]
 
+## [1.3.33] - 2026-12-21
+
+- Video nadzor, prikaz uživo: kamere koje šalju H.265 (većina nas) sada rade i u pregledačima bez podrške za H.265 (npr. stariji računari sa Intel HD grafikom, greška „codecs not matched: video:H265“). Kad pregledač ne može da prikaže tok, platforma se sama prebaci na pretvorenu (H.264) varijantu iste kamere, samo za tog gledaoca; kamere koje već šalju H.264 se ne pretvaraju. Pretvaranje radi ffmpeg preko video gateway-a i troši procesor servera (oko 6% jednog jezgra za pomoćni tok), pa je broj istovremenih pretvorenih tokova ograničen (H264_MAX_STREAMS u .env, podrazumevano 6). Važi za prozor kamere, listu kamera, Monitoring i prozor sa veze iz Excela.
+
 ## [1.3.32.3] - 2026-12-18
 
 - Evidencija opreme, kartica opreme: deo sa tehničkim podacima sada prikazuje sva popunjena polja (matična ploča, procesor, RAM, disk, grafička karta, operativni sistem, IP adresa, gateway, MAC, CD-DVD, monitor, zvučnici, TV karta, modem, radio), svako u svom polju. Prazna polja se više ne prikazuju (ranije su stajale crtice „—“), a operativni sistem i IP adresa, kao i disk i matična ploča, više ne dele jedno polje.
