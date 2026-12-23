@@ -1,0 +1,149 @@
+/**
+ * ==========================================================================
+ * UNIPROMET IT ADMIN - UNI AI (stranica za korisnike)
+ * Koristi postojeći dizajn sistem (panel-box, btn-*, glass-input, modali); ovde su samo
+ * komponente razgovora (prefiks uai-).
+ * ==========================================================================
+ */
+
+.uai-root { padding: 0; overflow: hidden; }
+.uai-layout { display: grid; grid-template-columns: 290px minmax(0, 1fr); height: calc(100vh - 190px); min-height: 520px; }
+@media (max-width: 900px) { .uai-layout { grid-template-columns: 1fr; height: auto; } .uai-side { max-height: 260px; } .uai-main { min-height: 70vh; } }
+
+/* ---- Bočna traka ---- */
+.uai-side {
+  display: flex; flex-direction: column; gap: 10px; padding: 14px;
+  border-right: 1px solid rgba(255, 255, 255, 0.08); background: rgba(0, 0, 0, 0.18); min-height: 0;
+}
+.uai-new { display: flex; flex-direction: column; gap: 8px; }
+.uai-new .glass-select { font-size: 0.8rem; padding: 8px 34px 8px 12px; }
+.uai-list { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; }
+.uai-conv {
+  position: relative; display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: var(--radius-sm);
+  border: 1px solid transparent; cursor: pointer; color: #cbd5e1; font-size: 0.82rem; transition: all 0.15s ease;
+}
+.uai-conv:hover { background: rgba(255, 255, 255, 0.06); }
+.uai-conv.active { background: rgba(255, 184, 0, 0.12); border-color: var(--yellow-primary); color: #fff; }
+.uai-conv-main { flex: 1; min-width: 0; }
+.uai-conv-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.uai-conv-sub { font-size: 0.68rem; color: var(--text-dim); display: flex; gap: 6px; align-items: center; margin-top: 2px; }
+.uai-conv-sub .uai-expire { color: #fcd34d; }
+.uai-conv-actions { display: none; gap: 2px; }
+.uai-conv:hover .uai-conv-actions, .uai-conv.active .uai-conv-actions { display: flex; }
+.uai-ico {
+  width: 24px; height: 24px; display: inline-flex; align-items: center; justify-content: center; border-radius: 6px;
+  background: transparent; border: none; color: var(--text-muted); cursor: pointer;
+}
+.uai-ico:hover { background: rgba(255, 255, 255, 0.1); color: #fff; }
+.uai-ico svg, .uai-ico i { width: 14px; height: 14px; }
+.uai-ico.on { color: var(--yellow-primary); }
+.uai-empty { color: var(--text-dim); font-size: 0.8rem; text-align: center; padding: 18px 8px; }
+
+.uai-side-foot { display: flex; flex-direction: column; gap: 10px; padding-top: 10px; border-top: 1px solid rgba(255, 255, 255, 0.08); }
+.uai-meter-label { display: flex; justify-content: space-between; font-size: 0.72rem; color: var(--text-muted); margin-bottom: 4px; }
+.uai-meter { height: 6px; border-radius: 999px; background: rgba(255, 255, 255, 0.08); overflow: hidden; }
+.uai-meter > span { display: block; height: 100%; background: var(--status-success); border-radius: 999px; transition: width 0.4s ease; }
+.uai-meter.warn > span { background: var(--status-warning); }
+.uai-meter.err > span { background: var(--status-error); }
+
+/* ---- Glavni deo ---- */
+.uai-main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.uai-head { display: flex; align-items: center; gap: 12px; padding: 12px 18px; border-bottom: 1px solid rgba(255, 255, 255, 0.08); }
+.uai-head h4 { margin: 0; font-family: var(--font-heading); font-size: 1rem; color: #fff; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.uai-head-sub { font-size: 0.72rem; color: var(--text-muted); }
+.uai-ctx { margin-left: auto; min-width: 160px; }
+.uai-ctx .uai-meter-label { margin-bottom: 3px; }
+
+.uai-messages { flex: 1; min-height: 0; overflow-y: auto; padding: 18px; display: flex; flex-direction: column; gap: 14px; }
+.uai-welcome { margin: auto; text-align: center; max-width: 520px; color: var(--text-muted); }
+.uai-welcome .uai-welcome-icon { width: 54px; height: 54px; margin: 0 auto 12px; border-radius: 16px; display: flex; align-items: center; justify-content: center; background: rgba(255, 184, 0, 0.12); color: var(--yellow-primary); }
+.uai-welcome h5 { margin: 0 0 6px; font-family: var(--font-heading); color: #fff; font-size: 1.1rem; }
+.uai-welcome p { margin: 0 0 14px; font-size: 0.86rem; line-height: 1.5; }
+.uai-suggest { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+.uai-chip {
+  padding: 6px 12px; border-radius: 999px; font-size: 0.78rem; cursor: pointer; color: #cbd5e1;
+  background: rgba(255, 255, 255, 0.04); border: 1px solid rgba(255, 255, 255, 0.12); transition: all 0.15s ease;
+}
+.uai-chip:hover { border-color: var(--yellow-primary); color: #fff; background: rgba(255, 184, 0, 0.1); }
+
+.uai-msg { display: flex; flex-direction: column; max-width: min(860px, 100%); }
+.uai-msg.user { align-self: flex-end; align-items: flex-end; }
+.uai-msg.assistant { align-self: flex-start; align-items: flex-start; width: 100%; }
+.uai-bubble { padding: 10px 14px; border-radius: 14px; font-size: 0.9rem; line-height: 1.55; word-break: break-word; }
+.uai-msg.user .uai-bubble { background: rgba(255, 184, 0, 0.14); border: 1px solid rgba(255, 184, 0, 0.3); color: #fff; white-space: pre-wrap; border-bottom-right-radius: 4px; }
+.uai-msg.assistant .uai-bubble { background: rgba(255, 255, 255, 0.04); border: 1px solid rgba(255, 255, 255, 0.1); color: #e2e8f0; border-bottom-left-radius: 4px; width: 100%; }
+.uai-bubble.err { border-color: rgba(239, 68, 68, 0.4) !important; background: rgba(239, 68, 68, 0.08) !important; color: #fecaca !important; }
+.uai-bubble .md-table-wrap { overflow-x: auto; margin: 6px 0; }
+.uai-bubble .md-table { border-collapse: collapse; font-size: 0.82rem; }
+.uai-bubble .md-table th, .uai-bubble .md-table td { padding: 5px 10px; border: 1px solid rgba(255, 255, 255, 0.12); text-align: left; }
+.uai-bubble .md-table th { background: rgba(255, 255, 255, 0.05); }
+.uai-bubble p { margin: 0 0 8px; }
+.uai-bubble p:last-child { margin-bottom: 0; }
+.uai-bubble ul, .uai-bubble ol { margin: 4px 0 8px 20px; padding: 0; }
+.uai-bubble a.uai-link { color: var(--yellow-primary); text-decoration: none; border-bottom: 1px dashed rgba(255, 184, 0, 0.6); cursor: pointer; }
+.uai-bubble a.uai-link:hover { color: var(--yellow-bright); border-bottom-style: solid; }
+.uai-bubble code { font-family: var(--font-mono); font-size: 0.8rem; background: rgba(255, 255, 255, 0.08); padding: 1px 5px; border-radius: 4px; }
+
+.uai-status { display: flex; align-items: center; gap: 8px; font-size: 0.78rem; color: var(--text-muted); padding: 2px 4px; }
+.uai-dots { display: inline-flex; gap: 3px; }
+.uai-dots span { width: 5px; height: 5px; border-radius: 50%; background: var(--yellow-primary); animation: uaiDot 1.2s infinite ease-in-out; }
+.uai-dots span:nth-child(2) { animation-delay: 0.2s; }
+.uai-dots span:nth-child(3) { animation-delay: 0.4s; }
+@keyframes uaiDot { 0%, 80%, 100% { opacity: 0.25; transform: scale(0.8); } 40% { opacity: 1; transform: scale(1); } }
+
+.uai-rules-note { align-self: center; font-size: 0.72rem; color: var(--text-muted); padding: 3px 12px; border-radius: 999px; border: 1px solid rgba(255, 255, 255, 0.12); background: rgba(255, 255, 255, 0.03); }
+.uai-meta { display: flex; align-items: center; gap: 4px; margin-top: 4px; flex-wrap: wrap; }
+.uai-meta .uai-from { font-size: 0.7rem; color: var(--text-dim); margin-right: 6px; }
+
+.uai-proposal {
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 8px; padding: 8px 12px; width: 100%;
+  border-radius: var(--radius-sm); border: 1px solid rgba(255, 184, 0, 0.35); background: rgba(255, 184, 0, 0.06); font-size: 0.82rem; color: #fde68a;
+}
+.uai-proposal .uai-proposal-text { flex: 1; min-width: 180px; color: #e2e8f0; }
+.uai-proposal.done { opacity: 0.6; border-color: rgba(255, 255, 255, 0.12); }
+
+/* ---- Unos ---- */
+.uai-composer { padding: 12px 18px 16px; border-top: 1px solid rgba(255, 255, 255, 0.08); }
+.uai-composer-row { display: flex; gap: 10px; align-items: flex-end; }
+.uai-input { flex: 1; resize: none; min-height: 44px; max-height: 180px; font-size: 0.9rem; line-height: 1.4; }
+.uai-composer-hint { font-size: 0.7rem; color: var(--text-dim); margin-top: 6px; display: flex; justify-content: space-between; gap: 10px; }
+
+/* ---- Memorija ---- */
+.uai-mem-group { margin-bottom: 16px; }
+.uai-mem-group h6 { margin: 0 0 6px; font-family: var(--font-heading); font-size: 0.74rem; letter-spacing: 0.07em; text-transform: uppercase; color: var(--yellow-primary); display: flex; justify-content: space-between; }
+.uai-mem-group h6 span { color: var(--text-dim); font-weight: 500; letter-spacing: 0; text-transform: none; }
+.uai-mem-item { display: flex; gap: 8px; align-items: flex-start; padding: 7px 10px; border-radius: var(--radius-sm); border: 1px solid rgba(255, 255, 255, 0.08); background: rgba(255, 255, 255, 0.02); margin-bottom: 5px; font-size: 0.82rem; color: #e2e8f0; }
+.uai-mem-item .uai-mem-text { flex: 1; white-space: pre-wrap; word-break: break-word; }
+.uai-mem-item .uai-mem-src { font-size: 0.66rem; color: var(--text-dim); text-transform: uppercase; }
+.uai-mem-add { display: flex; gap: 8px; margin-top: 6px; }
+.uai-mem-add .glass-input { flex: 1; }
+
+/* Prilozi uz poruku */
+.uai-att-row { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
+.uai-att-chip { display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; border-radius: 999px; font-size: 0.78rem; background: rgba(255, 184, 0, 0.1); border: 1px solid rgba(255, 184, 0, 0.35); color: var(--text-main, #fff); max-width: 100%; }
+.uai-att-chip i { width: 14px; height: 14px; flex: 0 0 auto; }
+.uai-att-chip.static { background: rgba(255, 255, 255, 0.06); border-color: rgba(255, 255, 255, 0.14); }
+.uai-att-size { color: var(--text-dim); font-size: 0.7rem; }
+.uai-att-x { background: none; border: none; color: var(--text-dim); cursor: pointer; padding: 0 0 0 2px; display: inline-flex; align-items: center; }
+.uai-att-x:hover { color: #f87171; }
+.uai-att-x i { width: 13px; height: 13px; }
+.uai-att-confirm { display: flex; align-items: flex-start; gap: 8px; font-size: 0.74rem; color: var(--text-dim); margin-top: 8px; line-height: 1.35; }
+.uai-att-confirm input { accent-color: var(--yellow-primary); margin-top: 2px; }
+.uai-att-list { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+.uai-att-thumb { display: block; max-width: 220px; max-height: 160px; border-radius: 8px; border: 1px solid rgba(255, 255, 255, 0.15); }
+.uai-clip { padding: 0 12px; }
+
+/* Excel iz odgovora agenta (alat napravi_excel) */
+.uai-files { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.uai-file { display: inline-flex; align-items: center; gap: 8px; padding: 8px 12px; border-radius: 10px; background: rgba(34, 197, 94, 0.1); border: 1px solid rgba(34, 197, 94, 0.4); color: var(--text-main, #fff); text-decoration: none; font-size: 0.82rem; max-width: 100%; transition: background 0.15s, border-color 0.15s; }
+.uai-file:hover { background: rgba(34, 197, 94, 0.18); border-color: rgba(34, 197, 94, 0.7); }
+.uai-file i { width: 18px; height: 18px; flex: 0 0 auto; color: #22c55e; }
+.uai-file .uai-file-dl { width: 15px; height: 15px; color: var(--text-dim); }
+.uai-file-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.uai-file-info { color: var(--text-dim); font-size: 0.72rem; white-space: nowrap; }
+.uai-file.pdf { background: rgba(239, 68, 68, 0.1); border-color: rgba(239, 68, 68, 0.4); }
+.uai-file.pdf:hover { background: rgba(239, 68, 68, 0.18); border-color: rgba(239, 68, 68, 0.7); }
+.uai-file.pdf i { color: #ef4444; }
+.uai-file.pdf .uai-file-dl { color: var(--text-dim); }
+.uai-file.off { background: rgba(255, 255, 255, 0.05); border-color: rgba(255, 255, 255, 0.14); cursor: default; }
+.uai-file.off i { color: var(--text-dim); }

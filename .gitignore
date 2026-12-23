@@ -23,6 +23,12 @@ bin/*
 # Lokalno
 scratch/
 
+# SCADA proxy: token, SSH kljuc i logovi postoje samo na SCADA racunaru
+tools/scada-proxy/token.txt
+tools/scada-proxy/tunnl_ed25519*
+tools/scada-proxy/known_hosts
+tools/scada-proxy/logs/
+
 # Samostalna DMS aplikacija kolege (zip sadrzi .env i prave podatke): nikada u git
 DMS - analiza podataka*
 

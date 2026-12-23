@@ -342,6 +342,132 @@ export function seedDefaultScheduledServices(): void {
 
     console.log('[SQLite] Inicijalizovan servis za DMS zakazane mailove u tabeli scheduled_services.');
   }
+
+  // 10. AI: noćno osvežavanje „živog znanja“ Evidencije (šifarnici u bazi znanja, bez brojeva stavki)
+  const AI_LIVE_DESC_V1 = 'Svake noći u 03:30 iz baze evidencije sastavlja pregled šifarnika (kategorije, statusi, lokacije, zgrade, sobe) i statistike za bazu znanja AI-ja. Nova verzija znanja nastaje samo ako se podaci promene.';
+  const AI_LIVE_DESC = 'Svake noći u 03:30 iz baze evidencije sastavlja šifarnike (kategorije, statusi, lokacije, zgrade, sobe) za bazu znanja AI-ja, bez brojeva stavki (brojeve agent uzima iz alata). Nova verzija znanja nastaje samo kad se doda ili preimenuje neki naziv.';
+  const aiLiveService = db.prepare("SELECT id FROM scheduled_services WHERE id = 'sched-ai-live-knowledge' OR service_key = 'ai_live_knowledge'").get();
+  if (!aiLiveService) {
+    const now = new Date().toISOString();
+    db.prepare(`
+      INSERT INTO scheduled_services (
+        id, service_key, name, description, target_type, cron_times,
+        weekdays_only, is_enabled, recipients, last_run_at, last_run_status,
+        last_run_message, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(
+      'sched-ai-live-knowledge',
+      'ai_live_knowledge',
+      'AI: osvežavanje živog znanja Evidencije',
+      AI_LIVE_DESC,
+      'custom',
+      JSON.stringify(['03:30']),
+      0,
+      1,
+      JSON.stringify([]),
+      null,
+      'Spremno',
+      'Čeka zakazano vreme aktivacije u 03:30 (svake noći)',
+      now,
+      now
+    );
+
+    console.log('[SQLite] Inicijalizovan servis za osvežavanje živog znanja AI-ja (03:30) u tabeli scheduled_services.');
+  } else {
+    // Stari opis (sa statistikom) zamenjuje se novim; opis koji je neko ručno izmenio ostaje
+    db.prepare('UPDATE scheduled_services SET description = ? WHERE id = ? AND description = ?')
+      .run(AI_LIVE_DESC, 'sched-ai-live-knowledge', AI_LIVE_DESC_V1);
+  }
+
+  // 11. AI: nedeljno unapređenje (analitičar, urednici pravila i znanja, optimizator) — nedeljom u 04:00
+  const aiImproveService = db.prepare("SELECT id FROM scheduled_services WHERE id = 'sched-ai-improvement' OR service_key = 'ai_improvement'").get();
+  if (!aiImproveService) {
+    const now = new Date().toISOString();
+    db.prepare(`
+      INSERT INTO scheduled_services (
+        id, service_key, name, description, target_type, cron_times,
+        weekdays_only, is_enabled, recipients, last_run_at, last_run_status,
+        last_run_message, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(
+      'sched-ai-improvement',
+      'ai_improvement',
+      'AI: nedeljno unapređenje agenata',
+      'Nedeljom u 04:00 agenti za unapređenje analiziraju statistiku, podeljene primere i test skup svake AI sekcije i pišu nalaze i predloge (pravila, znanje, model, kartica). Predlozi se probaju na test skupu i čekaju odluku Super admina; ništa se ne objavljuje automatski.',
+      'custom',
+      JSON.stringify(['04:00']),
+      0,
+      1,
+      JSON.stringify([]),
+      null,
+      'Spremno',
+      'Čeka zakazano vreme aktivacije nedeljom u 04:00',
+      now,
+      now
+    );
+
+    console.log('[SQLite] Inicijalizovan servis za nedeljno unapređenje AI-ja (nedelja 04:00) u tabeli scheduled_services.');
+  }
+
+  // 12. AI: noćno održavanje (čišćenje po rokovima, zbirovi, provera modela, odlazak korisnika) — svake noći u 02:30
+  const aiMaintService = db.prepare("SELECT id FROM scheduled_services WHERE id = 'sched-ai-maintenance' OR service_key = 'ai_maintenance'").get();
+  if (!aiMaintService) {
+    const now = new Date().toISOString();
+    db.prepare(`
+      INSERT INTO scheduled_services (
+        id, service_key, name, description, target_type, cron_times,
+        weekdays_only, is_enabled, recipients, last_run_at, last_run_status,
+        last_run_message, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(
+      'sched-ai-maintenance',
+      'ai_maintenance',
+      'AI: noćno održavanje',
+      'Svake noći u 02:30 briše stare AI razgovore (180 dana bez aktivnosti, zvezdica izuzima), pozive (90 dana; mesečni zbirovi ostaju), sadržaj servisnih zadataka (30 dana) i rezultate provere dokumenata (90 dana). Proverava preko Microsoft Graph-a da li su korisnici AI-ja otišli (nalog isključen ili obrisan: posle 30 dana se brišu njihovi razgovori i memorija) i da li provajder još nudi podešene modele.',
+      'custom',
+      JSON.stringify(['02:30']),
+      0,
+      1,
+      JSON.stringify([]),
+      null,
+      'Spremno',
+      'Čeka zakazano vreme aktivacije u 02:30 (svake noći)',
+      now,
+      now
+    );
+
+    console.log('[SQLite] Inicijalizovan servis za noćno održavanje AI-ja (02:30) u tabeli scheduled_services.');
+  }
+
+  // 13. EPS: preuzimanje računa za struju iz DMS-a — od 14. u mesecu u 06:00 i 12:00, svaki dan dok se ne preuzme
+  const epsDmsService = db.prepare("SELECT id FROM scheduled_services WHERE id = 'sched-eps-dms-fetch' OR service_key = 'eps_dms_fetch'").get();
+  if (!epsDmsService) {
+    const now = new Date().toISOString();
+    db.prepare(`
+      INSERT INTO scheduled_services (
+        id, service_key, name, description, target_type, cron_times,
+        weekdays_only, is_enabled, recipients, last_run_at, last_run_status,
+        last_run_message, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(
+      'sched-eps-dms-fetch',
+      'eps_dms_fetch',
+      'EPS: preuzimanje računa za struju iz DMS-a',
+      'Od 14. u mesecu u 06:00 u pozadini pokreće alat koji iz Arhive DMS-a preuzima sledeći račun za struju koji fali platformi, a zatim ga čita i knjiži. Ako računa nema, ponavlja u 12:00 i svakog narednog dana u 06:00 i 12:00. Čim se račun preuzme (automatski ili dugmetom na ekranu Računi za struju), servis miruje do sledećeg 14.',
+      'custom',
+      JSON.stringify(['06:00', '12:00']),
+      0,
+      1,
+      JSON.stringify([]),
+      null,
+      'Spremno',
+      'Čeka 14. u mesecu u 06:00',
+      now,
+      now
+    );
+
+    console.log('[SQLite] Inicijalizovan servis za preuzimanje EPS računa iz DMS-a (od 14. u 06:00 i 12:00) u tabeli scheduled_services.');
+  }
 }
 
 /**

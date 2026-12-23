@@ -225,13 +225,41 @@ export interface RunCallbacks {
 }
 
 export interface RunResult {
-  status: 'ok' | 'error' | 'stopped';
+  status: 'ok' | 'error' | 'stopped' | 'timeout';
   text: string;
   error?: string;
   model: string;
   durationMs: number;
   /** Popunjenost konteksta posle odgovora (tokeni poslati modelu + odgovor) i veličina prozora modela */
   context: ContextUsage | null;
+  /** Ukupna potrošnja tokena svih krugova modela u ovom pozivu */
+  usage: CliUsage | null;
+}
+
+export interface CliUsage {
+  inputTokens: number;
+  cacheWriteTokens: number;
+  cacheReadTokens: number;
+  outputTokens: number;
+}
+
+export interface RunOptions {
+  /** Rok u ms (zamenjuje rok po nivou truda) */
+  timeoutMs?: number;
+  /** Prilozi (slika / PDF) u obliku Anthropic API blokova; šalju se pre teksta upita */
+  attachments?: Record<string, unknown>[];
+}
+
+/** Iz "result" događaja: ukupni tokeni svih krugova */
+function usageFromResult(ev: any): CliUsage | null {
+  const u = ev.usage;
+  if (!u) return null;
+  return {
+    inputTokens: Number(u.input_tokens) || 0,
+    cacheWriteTokens: Number(u.cache_creation_input_tokens) || 0,
+    cacheReadTokens: Number(u.cache_read_input_tokens) || 0,
+    outputTokens: Number(u.output_tokens) || 0
+  };
 }
 
 export interface ContextUsage {
@@ -258,19 +286,21 @@ export interface RunHandle {
 }
 
 /**
- * Šalje upit agentu. resume=false započinje novu Claude sesiju sa zadatim ID-jem,
- * resume=true nastavlja postojeću (Claude sam pamti prethodni razgovor).
+ * Šalje upit agentu. sessionId=null: bez sesije (nema čuvanja razgovora u CLI-ju; istorija dolazi
+ * u samom upitu iz naše baze, što je način rada rezervnog adaptera). Inače resume=false započinje
+ * novu Claude sesiju sa zadatim ID-jem, a resume=true nastavlja postojeću.
  * Model i nivo truda se mogu menjati od poruke do poruke u istom razgovoru.
  */
 export function runAgent(
   owner: string,
   prompt: string,
   systemPrompt: string,
-  sessionId: string,
+  sessionId: string | null,
   resume: boolean,
   model: string,
   effort: string,
-  cb: RunCallbacks
+  cb: RunCallbacks,
+  opts: RunOptions = {}
 ): RunHandle {
   const cmd = resolveCli();
   if (!cmd) throw new Error('Claude CLI nije instaliran na serveru.');
@@ -280,6 +310,7 @@ export function runAgent(
     ...cmd.baseArgs,
     '-p',
     '--output-format', 'stream-json',
+    ...(opts.attachments?.length ? ['--input-format', 'stream-json'] : []),
     '--verbose',
     '--include-partial-messages',
     '--system-prompt', systemPrompt,
@@ -288,13 +319,13 @@ export function runAgent(
     '--strict-mcp-config',
     '--setting-sources', '',
     '--max-turns', '3',
-    resume ? '--resume' : '--session-id', sessionId,
+    ...(sessionId === null ? ['--no-session-persistence'] : [resume ? '--resume' : '--session-id', sessionId]),
     '--model', isAllowedModel(model) ? model : defaultModel()
   ];
   const effortDef = AGENT_EFFORTS.find(e => e.id === effort) || AGENT_EFFORTS.find(e => e.id === defaultEffort())!;
   args.push('--effort', effortDef.id);
 
-  const timeoutMs = Number(process.env.AI_AGENT_TIMEOUT_MS) || effortDef.timeoutMs;
+  const timeoutMs = opts.timeoutMs || Number(process.env.AI_AGENT_TIMEOUT_MS) || effortDef.timeoutMs;
   const started = Date.now();
   const child = spawn(cmd.file, args, { cwd: WORKSPACE_DIR, env: childEnv(), windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });
   activeByOwner.set(owner, child);
@@ -309,6 +340,7 @@ export function runAgent(
   let resultError = '';
   let usedModel = '';
   let context: ContextUsage | null = null;
+  let usage: CliUsage | null = null;
   let stderr = '';
   let buffer = '';
 
@@ -334,6 +366,7 @@ export function runAgent(
         finalText = String(ev.result || '');
       }
       context = contextFromResult(ev, usedModel);
+      usage = usageFromResult(ev);
     }
   };
 
@@ -357,7 +390,10 @@ export function runAgent(
   }, timeoutMs);
 
   child.stdin!.on('error', () => { /* proces se zatvorio pre čitanja upita */ });
-  child.stdin!.end(prompt);
+  // Prilog može da ide samo kroz JSON ulaz: jedna poruka u jednom redu
+  child.stdin!.end(opts.attachments?.length
+    ? JSON.stringify({ type: 'user', message: { role: 'user', content: [...opts.attachments, { type: 'text', text: prompt }] } }) + '\n'
+    : prompt);
 
   const promise = new Promise<RunResult>(resolve => {
     const finish = (spawnError?: Error) => {
@@ -366,15 +402,15 @@ export function runAgent(
       if (buffer) handleLine(buffer);
       const durationMs = Date.now() - started;
       const text = finalText || streamed;
-      if (stopped) return resolve({ status: 'stopped', text, model: usedModel, durationMs, context });
-      if (timedOut) return resolve({ status: 'error', text, error: 'Agent nije odgovorio na vreme.', model: usedModel, durationMs, context });
-      if (spawnError) return resolve({ status: 'error', text: '', error: `Claude CLI se ne pokreće: ${spawnError.message}`, model: usedModel, durationMs, context });
-      if (resultError) return resolve({ status: 'error', text, error: resultError, model: usedModel, durationMs, context });
+      if (stopped) return resolve({ status: 'stopped', text, model: usedModel, durationMs, context, usage });
+      if (timedOut) return resolve({ status: 'timeout', text, error: 'Agent nije odgovorio na vreme.', model: usedModel, durationMs, context, usage });
+      if (spawnError) return resolve({ status: 'error', text: '', error: `Claude CLI se ne pokreće: ${spawnError.message}`, model: usedModel, durationMs, context, usage });
+      if (resultError) return resolve({ status: 'error', text, error: resultError, model: usedModel, durationMs, context, usage });
       if (!text) {
         const detail = stderr.trim().split('\n').slice(-3).join(' ').slice(0, 400);
-        return resolve({ status: 'error', text: '', error: detail || 'Agent nije vratio odgovor.', model: usedModel, durationMs, context });
+        return resolve({ status: 'error', text: '', error: detail || 'Agent nije vratio odgovor.', model: usedModel, durationMs, context, usage });
       }
-      resolve({ status: 'ok', text, model: usedModel, durationMs, context });
+      resolve({ status: 'ok', text, model: usedModel, durationMs, context, usage });
     };
     child.on('error', err => finish(err));
     child.on('close', () => finish());

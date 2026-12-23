@@ -381,6 +381,11 @@ select option {
   flex-shrink: 0;
 }
 
+/* Sekcija bez podsekcija (UNI AI): direktan link, iste visine kao naslovi ostalih sekcija */
+.nav-tab-btn.nav-section-link {
+  padding: 10px 14px;
+}
+
 .nav-tab-btn:hover {
   background-color: var(--bg-surface-elevated);
   color: var(--white-pure);

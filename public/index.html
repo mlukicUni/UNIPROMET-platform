@@ -43,8 +43,11 @@
   <link rel="stylesheet" href="/css/components/access.css">
   <link rel="stylesheet" href="/css/components/access-roles.css?v=20261203">
   <link rel="stylesheet" href="/css/components/camera-usage.css?v=20261205b">
+  <link rel="stylesheet" href="/css/components/eps.css?v=20261218b">
   <link rel="stylesheet" href="/css/components/monitoring.css?v=20261223_actionbar">
   <link rel="stylesheet" href="/css/components/noleko-docs.css">
+  <link rel="stylesheet" href="/css/components/ai-admin.css?v=20261204c">
+  <link rel="stylesheet" href="/css/components/uni-ai.css?v=20261212">
   <link rel="stylesheet" href="/css/components/dms.css?v=20261105">
   <link rel="stylesheet" href="/css/components/dms-common.css?v=20261105">
   <link rel="stylesheet" href="/css/components/dms-podaci.css?v=20261105">
@@ -255,8 +258,48 @@
           </div>
         </div>
 
+        <!-- 3a. EPS POTROŠNJA (Accordion Group) -->
+        <div class="nav-section-group access-hidden" id="nav-group-eps">
+          <button type="button" class="nav-section-toggle" data-section="eps" aria-expanded="false" id="btn-toggle-sec-eps">
+            <div class="nav-icon-wrap"><i data-lucide="zap"></i></div>
+            <span class="nav-section-title-text">EPS POTROŠNJA</span>
+            <i data-lucide="chevron-down" class="nav-section-chevron"></i>
+          </button>
+          <div class="nav-section-content" id="section-content-eps">
+            <button class="nav-tab-btn access-hidden" data-tab="eps_invoices">
+              <div class="nav-icon-wrap"><i data-lucide="receipt"></i></div>
+              <span class="nav-label">Računi za struju</span>
+            </button>
+            <button class="nav-tab-btn access-hidden" data-tab="eps_analysis">
+              <div class="nav-icon-wrap"><i data-lucide="chart-column"></i></div>
+              <span class="nav-label">Analiza potrošnje</span>
+            </button>
+            <button class="nav-tab-btn access-hidden" data-tab="eps_machines">
+              <div class="nav-icon-wrap"><i data-lucide="factory"></i></div>
+              <span class="nav-label">Potrošnja mašina</span>
+            </button>
+            <button class="nav-tab-btn access-hidden" data-tab="eps_compare">
+              <div class="nav-icon-wrap"><i data-lucide="git-compare-arrows"></i></div>
+              <span class="nav-label">Mašine i računi</span>
+            </button>
+            <button class="nav-tab-btn access-hidden" data-tab="eps_live">
+              <div class="nav-icon-wrap"><i data-lucide="activity"></i></div>
+              <span class="nav-label">Mašine uživo</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- 3b. UNI AI (direktan link na razgovor, bez podsekcija) -->
+        <div class="nav-section-group access-hidden" id="nav-group-uni-ai">
+          <button type="button" class="nav-tab-btn nav-section-link access-hidden" data-tab="uni_ai">
+            <div class="nav-icon-wrap"><i data-lucide="sparkles"></i></div>
+            <span class="nav-label nav-section-title-text">UNI AI</span>
+          </button>
+        </div>
+
         <!-- 4. NOLEKO AI DEVELOPMENT (Accordion Group) -->
-        <div class="nav-section-group" id="nav-group-noleko-ai">
+        <!-- PRIVREMENO SAKRIVENO (2026-12-02): da se vrati, obrišite atribute hidden i style sa sledećeg reda -->
+        <div class="nav-section-group" id="nav-group-noleko-ai" hidden style="display: none !important;">
           <button type="button" class="nav-section-toggle" data-section="noleko_ai" aria-expanded="false" id="btn-toggle-sec-noleko-ai">
             <div class="nav-icon-wrap"><i data-lucide="brain"></i></div>
             <span class="nav-section-title-text">NOLEKO AI DEVELOPMENT</span>
@@ -271,6 +314,31 @@
             <button class="nav-tab-btn" data-tab="ai_phased_dev">
               <div class="nav-icon-wrap"><i data-lucide="layers"></i></div>
               <span class="nav-label">Fazni razvoj</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- 4a. AI ADMINISTRACIJA (Accordion Group; samo Super admin) -->
+        <div class="nav-section-group access-hidden" id="nav-group-ai-admin">
+          <button type="button" class="nav-section-toggle" data-section="ai_admin" aria-expanded="false" id="btn-toggle-sec-ai-admin">
+            <div class="nav-icon-wrap"><i data-lucide="cpu"></i></div>
+            <span class="nav-section-title-text">AI ADMINISTRACIJA</span>
+            <i data-lucide="chevron-down" class="nav-section-chevron"></i>
+          </button>
+          <div class="nav-section-content" id="section-content-ai-admin">
+            <button class="nav-tab-btn access-hidden" data-tab="ai_agent_mgmt">
+              <div class="nav-icon-wrap"><i data-lucide="bot"></i></div>
+              <span class="nav-label">AI agent menadžment</span>
+            </button>
+
+            <button class="nav-tab-btn access-hidden" data-tab="ai_sections">
+              <div class="nav-icon-wrap"><i data-lucide="layers"></i></div>
+              <span class="nav-label">AI sekcije</span>
+            </button>
+
+            <button class="nav-tab-btn access-hidden" data-tab="ai_logs">
+              <div class="nav-icon-wrap"><i data-lucide="scroll-text"></i></div>
+              <span class="nav-label">AI logovi</span>
             </button>
           </div>
         </div>
@@ -3257,6 +3325,151 @@
             <div class="empty-icon-wrap"><i data-lucide="layers"></i></div>
             <h3>Fazni razvoj</h3>
             <p>Stranica je u pripremi.</p>
+          </div>
+        </section>
+
+        <!-- ========================================================== -->
+        <!-- EPS POTROŠNJA: računi za struju (sadržaj crta eps.js) -->
+        <!-- ========================================================== -->
+        <section id="tab-eps_invoices" class="tab-view">
+          <div class="panel-box full-span">
+            <div class="panel-box-header">
+              <div class="panel-title-with-icon">
+                <div class="yellow-icon-square"><i data-lucide="zap"></i></div>
+                <div>
+                  <h4>Računi za struju</h4>
+                  <p class="panel-desc">Račun se čita automatski, proverava računski i knjiži ako je sve ispravno</p>
+                </div>
+              </div>
+              <div class="panel-actions-group">
+                <button class="btn-dark-sm" id="eps-btn-upload" type="button" title="Dodaj račun iz PDF fajla"><i data-lucide="upload"></i><span>Otpremi PDF</span></button>
+                <button class="btn-yellow-solid-sm" id="eps-btn-fetch" type="button"><i data-lucide="download"></i><span>Preuzmi sledeći račun</span></button>
+              </div>
+            </div>
+            <div class="panel-box-body" id="eps-root"></div>
+          </div>
+        </section>
+
+        <!-- EPS POTROŠNJA: analiza potrošnje (sadržaj crta epsAnalysis.js) -->
+        <section id="tab-eps_analysis" class="tab-view">
+          <div class="panel-box full-span">
+            <div class="panel-box-header">
+              <div class="panel-title-with-icon">
+                <div class="yellow-icon-square"><i data-lucide="chart-column"></i></div>
+                <div>
+                  <h4>Analiza potrošnje</h4>
+                  <p class="panel-desc">Potrošnja, troškovi i moguće uštede iz svih proknjiženih računa</p>
+                </div>
+              </div>
+            </div>
+            <div class="panel-box-body" id="eps-an-root"></div>
+          </div>
+        </section>
+
+        <!-- EPS POTROŠNJA: mašine iz SCADA sistema (sadržaj crta epsMachines.js) -->
+        <section id="tab-eps_machines" class="tab-view">
+          <div class="panel-box full-span">
+            <div class="panel-box-header">
+              <div class="panel-title-with-icon">
+                <div class="yellow-icon-square"><i data-lucide="factory"></i></div>
+                <div>
+                  <h4>Potrošnja mašina</h4>
+                  <p class="panel-desc">Potrošnja svake mašine iz SCADA sistema (PowerStudio), na 15 minuta</p>
+                </div>
+              </div>
+              <div class="em-head-tools" id="em-tools"></div>
+            </div>
+            <div class="panel-box-body" id="em-root"></div>
+          </div>
+        </section>
+
+        <section id="tab-eps_compare" class="tab-view">
+          <div class="panel-box full-span">
+            <div class="panel-box-header">
+              <div class="panel-title-with-icon">
+                <div class="yellow-icon-square"><i data-lucide="git-compare-arrows"></i></div>
+                <div>
+                  <h4>Mašine i računi</h4>
+                  <p class="panel-desc">Koliko od potrošnje na računu otpada na mašine, koliko koštaju i šta ostaje za ostale potrošače</p>
+                </div>
+              </div>
+            </div>
+            <div class="panel-box-body" id="emc-root"></div>
+          </div>
+        </section>
+
+        <section id="tab-eps_live" class="tab-view">
+          <div class="panel-box full-span">
+            <div class="panel-box-header">
+              <div class="panel-title-with-icon">
+                <div class="yellow-icon-square"><i data-lucide="activity"></i></div>
+                <div>
+                  <h4>Mašine uživo</h4>
+                  <p class="panel-desc">Trenutna snaga i stanje mašina; osvežava se svakog minuta dok je strana otvorena</p>
+                </div>
+              </div>
+            </div>
+            <div class="panel-box-body" id="eml-root"></div>
+          </div>
+        </section>
+
+        <!-- ========================================================== -->
+        <!-- UNI AI: sadržaj crta uniAi.js -->
+        <!-- ========================================================== -->
+        <section id="tab-uni_ai" class="tab-view">
+          <div class="panel-box full-span uai-root" id="uai-root">
+            <div class="uai-layout" id="uai-layout"></div>
+          </div>
+        </section>
+
+        <!-- ========================================================== -->
+        <!-- AI ADMINISTRACIJA (Super admin): sadržaj crtaju aiAdmin*.js -->
+        <!-- ========================================================== -->
+        <section id="tab-ai_agent_mgmt" class="tab-view">
+          <div class="panel-box full-span aia-root" id="aia-mgmt">
+            <div class="panel-box-header">
+              <div class="panel-title-with-icon">
+                <div class="yellow-icon-square"><i data-lucide="bot"></i></div>
+                <div>
+                  <h4>AI agent menadžment</h4>
+                  <p class="panel-desc">Provajderi i modeli, globalna pravila, master i servisni agenti, alati, baza znanja, budžeti i predlozi za unapređenje</p>
+                </div>
+              </div>
+              <div class="panel-actions-group" id="aia-mgmt-actions"></div>
+            </div>
+            <div class="panel-box-body" id="aia-mgmt-body"></div>
+          </div>
+        </section>
+
+        <section id="tab-ai_sections" class="tab-view">
+          <div class="panel-box full-span aia-root" id="aia-sec">
+            <div class="panel-box-header">
+              <div class="panel-title-with-icon">
+                <div class="yellow-icon-square"><i data-lucide="layers"></i></div>
+                <div>
+                  <h4>AI sekcije</h4>
+                  <p class="panel-desc">Sekcije platforme u AI-ju: pravila sa nacrtom i objavom, modeli, osetljivi podaci, znanje, agenti, budžeti i test skup</p>
+                </div>
+              </div>
+              <div class="panel-actions-group" id="aia-sec-actions"></div>
+            </div>
+            <div class="panel-box-body" id="aia-sec-body"></div>
+          </div>
+        </section>
+
+        <section id="tab-ai_logs" class="tab-view">
+          <div class="panel-box full-span aia-root" id="aia-logs">
+            <div class="panel-box-header">
+              <div class="panel-title-with-icon">
+                <div class="yellow-icon-square"><i data-lucide="scroll-text"></i></div>
+                <div>
+                  <h4>AI logovi</h4>
+                  <p class="panel-desc">Pozivi i lanci poziva, greške, potrošnja po korisniku, sekciji, agentu i modelu, keš i dnevnik izmena konfiguracije</p>
+                </div>
+              </div>
+              <div class="panel-actions-group" id="aia-logs-actions"></div>
+            </div>
+            <div class="panel-box-body" id="aia-logs-body"></div>
           </div>
         </section>
 
@@ -8458,8 +8671,16 @@
   <script src="/js/monitoringQuickAdd.js?v=20261123_tpl"></script>
   <script src="/js/cameraPermissionQuickAdd.js?v=20261208"></script>
   <script src="/js/cameraUsage.js?v=20261205"></script>
+  <script src="/js/eps.js?v=20261222"></script>
+  <script src="/js/epsAnalysis.js?v=20261222b"></script>
+  <script src="/js/epsMachines.js?v=20261222"></script>
   <script src="/js/core/markdown.js"></script>
   <script src="/js/nolekoPlan.js"></script>
+  <script src="/js/uniAi.js?v=20261212"></script>
+  <script src="/js/aiAdminCommon.js?v=20261204b"></script>
+  <script src="/js/aiAdminMgmt.js?v=20261211"></script>
+  <script src="/js/aiAdminSections.js?v=20261210"></script>
+  <script src="/js/aiAdminLogs.js?v=20261204"></script>
   <!-- App Script -->
   <!-- DMS Analiza podataka (SheetJS i Chart.js se učitavaju tek pri prvom otvaranju sekcije) -->
   <script src="/js/dmsModule.js?v=20261105"></script>
@@ -8477,7 +8698,7 @@
   <script src="/js/dms/table-fullscreen.js?v=20261105"></script>
   <script src="/js/dms/paging.js?v=20261106"></script>
   <script src="/js/core/view-tracker.js?v=20261204"></script>
-  <script src="/js/app.js?v=20261208_dl"></script>
+  <script src="/js/app.js?v=20261218_eps"></script>
 </body>
 
 </html>

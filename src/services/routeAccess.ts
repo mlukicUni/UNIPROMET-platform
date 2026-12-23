@@ -174,6 +174,27 @@ const RULES: Rule[] = [
   { m: 'POST', p: '/usage/track', spec: { custom: ({ access }) => hasVideoContext(access) } },
   { m: '*', p: '/usage/**', spec: { key: 'video.koriscenje', level: 'edit' } },
 
+  /* ---------- AI administracija: samo Super admin (provajderi, pravila, sekcije, budžeti, logovi) ---------- */
+  { m: '*', p: '/ai-admin/**', spec: { superOnly: true } },
+
+  /* ---------- Uni AI: razgovori, memorija i povratne informacije korisnika (lična stranica; pregled je dovoljan) ---------- */
+  { m: '*', p: '/ai/**', spec: { key: 'uniai.chat', level: 'view' } },
+
+  /* ---------- EPS potrošnja: računi za struju ---------- */
+  { m: 'GET', p: '/eps/documents', spec: { key: 'eps.racuni', level: 'view' } },
+  { m: 'GET', p: '/eps/documents/**', spec: { key: 'eps.racuni', level: 'view' } },
+  { m: 'GET', p: '/eps/analysis', spec: { key: 'eps.analize', level: 'view' } },
+  { m: '*', p: '/eps/**', spec: { action: 'eps.racuni:ucitavanje' } },
+  // Simulirani API izvora (postoji samo na dev-u)
+
+  /* ---------- EPS potrošnja: mašine (SCADA PowerStudio) ---------- */
+  { m: 'GET', p: '/scada/status', spec: { anyOf: ['eps.masine', 'eps.masine_racuni', 'eps.masine_uzivo'] } },
+  { m: 'GET', p: '/scada/usage', spec: { key: 'eps.masine', level: 'view' } },
+  { m: 'GET', p: '/scada/devices', spec: { key: 'eps.masine', level: 'view' } },
+  { m: 'GET', p: '/scada/compare', spec: { key: 'eps.masine_racuni', level: 'view' } },
+  { m: 'GET', p: '/scada/live', spec: { key: 'eps.masine_uzivo', level: 'view' } },
+  { m: '*', p: '/scada/**', spec: { action: 'eps.masine:podesavanje' } },
+
   /* ---------- NOLEKO AI: dokumenti (AI razvojni plan) ---------- */
   { m: 'GET', p: '/noleko/docs/razvojni_plan/**', spec: { key: 'noleko.razvojni_plan', level: 'view' } },
   { m: 'GET', p: '/noleko/docs/razvojni_plan', spec: { key: 'noleko.razvojni_plan', level: 'view' } },
