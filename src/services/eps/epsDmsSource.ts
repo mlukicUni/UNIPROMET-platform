@@ -22,7 +22,7 @@ import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
 import AdmZip from 'adm-zip';
-import type { Browser, Locator, Page } from 'playwright-core';
+import type { Browser, Download, Locator, Page } from 'playwright-core';
 import { getDb } from '../../db/sqlite';
 import { pdfTextPages } from './epsChecks';
 
@@ -30,6 +30,7 @@ const BASE = 'https://dms2.moj-eracun.rs';
 const MONTHS_CYR = ['ЈАНУАР', 'ФЕБРУАР', 'МАРТ', 'АПРИЛ', 'МАЈ', 'ЈУН', 'ЈУЛ', 'АВГУСТ', 'СЕПТЕМБАР', 'ОКТОБАР', 'НОВЕМБАР', 'ДЕЦЕМБАР'];
 const MAX_TRIES = 5;
 const SEARCH_TRIES = 4;
+const SELECT_TRIES = 4;
 const MONTHS_LAT = ['januar', 'februar', 'mart', 'april', 'maj', 'jun', 'jul', 'avgust', 'septembar', 'oktobar', 'novembar', 'decembar'];
 const ml = (y: number, m: number) => `${MONTHS_LAT[m - 1]} ${y}.`;
 
@@ -240,27 +241,44 @@ async function openArchive(page: Page, log: Log): Promise<{ rows: Locator; invoi
   return { rows, invoices, nameCol: cName };
 }
 
-async function downloadRow(page: Page, rows: Locator, row: DmsRow, nameCol: number, log: Log): Promise<Buffer> {
-  await rows.nth(row.index).locator('td').nth(nameCol).click(); // jedan klik bira red
-  await page.waitForTimeout(1500);
-  const dl = page.waitForEvent('download', { timeout: 90_000 });
-  dl.catch(() => {});
-  await page.getByRole('button', { name: /preuzmi pdf/i }).first().click();
-  // DMS pita „Broj izabranih stavki: N. Da li ste sigurni…?“: potvrđuje se samo ako je izabrana tačno jedna stavka
+/**
+ * Bira red i pokreće „Preuzmi PDF“. DMS pita „Broj izabranih stavki: N. Da li ste sigurni…?“: potvrđuje se samo ako je N = 1.
+ * Dok se prozor otvara, N ume da bude 0 i kad je red izabran, pa se čeka do 3 s; ako ostane 0, odustaje se i red se bira ponovo.
+ */
+async function startDownload(page: Page, rows: Locator, row: DmsRow, nameCol: number, log: Log): Promise<Download | null> {
   const question = page.getByText(/Broj izabranih stavki:\s*\d+/i).first();
-  await question.waitFor({ state: 'visible', timeout: 15_000 }).catch(() => {});
-  if (await question.isVisible()) {
-    const count = Number(((await question.innerText()).match(/Broj izabranih stavki:\s*(\d+)/i) || [])[1]);
+  const count = async () => Number(((await question.innerText().catch(() => '')).match(/Broj izabranih stavki:\s*(\d+)/i) || [])[1] ?? NaN);
+  for (let n = 1; n <= SELECT_TRIES; n++) {
+    const cell = rows.nth(row.index).locator('td').nth(nameCol);
+    // Spisak je mogao da se promeni posle čitanja: bira se samo red sa istim nazivom
+    if ((await cell.innerText()).replace(/\s+/g, ' ').trim() !== row.name) throw new DmsError(`Red ${row.name} više nije na istom mestu u Arhivi.`);
+    await cell.click(); // jedan klik bira red
+    await page.waitForTimeout(1500);
+    const dl = page.waitForEvent('download', { timeout: 90_000 }).catch(() => null);
+    await page.getByRole('button', { name: /preuzmi pdf/i }).first().click();
+    await question.waitFor({ state: 'visible', timeout: 15_000 }).catch(() => {});
+    if (!await question.isVisible()) return dl;
+    // Broj u pitanju ume da stigne sa zakašnjenjem
+    let selected = await count();
+    for (let i = 0; i < 6 && selected !== 1; i++) { await page.waitForTimeout(500); selected = await count(); }
     const dialog = page.locator('.modal:visible, [role=dialog]:visible, .rz-dialog:visible').filter({ has: question }).first();
     const scope = (await dialog.count()) ? dialog : page;
-    if (count !== 1) {
-      await scope.getByText(/^\s*odustani\s*$/i).first().click().catch(() => {});
-      throw new DmsError(`DMS kaže da je izabrano ${count} stavki umesto jedne; preuzimanje je otkazano.`);
+    if (selected === 1) {
+      await scope.getByText(/^\s*da\s*$/i).first().click();
+      log('   potvrđeno preuzimanje jedne stavke');
+      return dl;
     }
-    await scope.getByText(/^\s*da\s*$/i).first().click();
-    log('   potvrđeno preuzimanje jedne stavke');
+    await scope.getByText(/^\s*odustani\s*$/i).first().click().catch(() => {});
+    const closed = await question.waitFor({ state: 'hidden', timeout: 10_000 }).then(() => true, () => false);
+    log(`   izbor reda, pokušaj ${n}/${SELECT_TRIES}: DMS kaže da je izabrano ${selected} stavki`);
+    if (selected !== 0 || !closed || n === SELECT_TRIES) throw new DmsError(`DMS kaže da je izabrano ${selected} stavki umesto jedne; preuzimanje je otkazano.`);
+    await page.waitForTimeout(n * 1500);
   }
-  const download = await dl.catch(() => null);
+  return null;
+}
+
+export async function downloadRow(page: Page, rows: Locator, row: DmsRow, nameCol: number, log: Log): Promise<Buffer> {
+  const download = await startDownload(page, rows, row, nameCol, log);
   if (!download) throw new DmsError(`Preuzimanje za ${row.name} nije počelo.`);
   const file = await download.path();
   if (!file) throw new DmsError(`Preuzimanje za ${row.name} nije uspelo.`);
