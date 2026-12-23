@@ -13,6 +13,10 @@ Verzija se vidi na platformi (bočna traka i Kontrolna tabla → informacije o s
 
 ## [Neobjavljeno]
 
+## [1.4.0.3] - 2026-12-23
+
+- **EPS, preuzimanje računa iz DMS-a:** PIB se u pretragu Arhive kuca preko stare vrednosti, kao sa tastature, a tabela Arhive se prepoznaje po koloni „Datum kreiranja“. Uz snimak poslednje greške čuva se i zapis toka i rasporeda polja (`data/dms-proba/greska.txt`).
+
 ## [1.4.0.2] - 2026-12-23
 
 - **EPS, preuzimanje računa iz DMS-a:** PIB se upisivao u polje „Vrsta dokumenta“ u panelu Filteri umesto u pretragu Arhive, pa preuzimanje na produkciji nije radilo (ni posle 1.4.0.1). Alat sada bira polje neposredno iznad tabele i proverava baš njega. Ako pretraga ne da nijedan račun od EPS-a, javlja grešku umesto poruke da računa još nema.
