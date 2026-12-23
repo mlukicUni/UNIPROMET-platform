@@ -23,6 +23,11 @@ import { serverLogs } from '../routes/api';
 import { getAzureSecretExpiry, sendAzureSecretExpiryEmail } from './secretExpiryService';
 import { sendTaskReminder, isReminderDay } from './dms/reminderService';
 import { runDue as runDmsScheduledMails } from './dms/scheduledMailService';
+import { refreshLiveKnowledge } from './ai/knowledge/live';
+import { runScheduledImprovement } from './ai/improve';
+import { runScheduledMaintenance } from './ai/maintenance';
+import { runScheduledDmsFetch } from './eps/epsIntake';
+import { sendNewInvoiceMail } from './eps/epsNotify';
 
 let schedulerInterval: NodeJS.Timeout | null = null;
 const lastTriggeredKeys = new Set<string>();
@@ -37,7 +42,8 @@ export async function executeService(service: ScheduledServiceRecord, manual = f
 
   console.log(`\n⏰ [UnifiedScheduler] ${triggerPrefix} Izvršavam servis: "${service.name}" (${service.service_key})...`);
 
-  serverLogs.push({
+  // EPS proverava dvaput dnevno dok račun ne stigne: automatska provera se javlja samo kad ima šta novo
+  if (manual || service.service_key !== 'eps_dms_fetch') serverLogs.push({
     id: serverLogs.length + 1,
     timestamp: now.toISOString(),
     level: 'info',
@@ -346,6 +352,49 @@ export async function executeService(service: ScheduledServiceRecord, manual = f
       updateServiceLastRun(service.id, 'Podsetnik poslat (250 OK)', msg);
       serverLogs.push({ id: serverLogs.length + 1, timestamp: new Date().toISOString(), level: 'success', message: `${triggerPrefix} ${msg}`, source: 'Scheduler' });
       return { success: true, serviceName: service.name, details: result };
+    }
+
+    // AI: živo znanje Evidencije (šifarnici, bez brojeva stavki)
+    if (service.service_key === 'ai_live_knowledge') {
+      const r = refreshLiveKnowledge();
+      const msg = r.changed ? `Živo znanje je osveženo (verzija ${r.version}, delova: ${r.chunks}).` : `Živo znanje je aktuelno (verzija ${r.version}), nema promena.`;
+      updateServiceLastRun(service.id, r.changed ? 'Osveženo' : 'Bez promena', msg);
+      serverLogs.push({ id: serverLogs.length + 1, timestamp: new Date().toISOString(), level: 'info', message: `${triggerPrefix} ${service.name}: ${msg}`, source: 'Scheduler' });
+      return { success: true, serviceName: service.name, message: msg };
+    }
+
+    // AI: noćno održavanje (čišćenje po rokovima, odlazak korisnika, provera modela)
+    if (service.service_key === 'ai_maintenance') {
+      const r = await runScheduledMaintenance();
+      updateServiceLastRun(service.id, r.report.errors.length ? 'Završeno sa greškama' : 'Izvršeno', r.message);
+      serverLogs.push({ id: serverLogs.length + 1, timestamp: new Date().toISOString(), level: r.report.errors.length ? 'warn' : 'info', message: `${triggerPrefix} ${service.name}: ${r.message}`, source: 'Scheduler' });
+      return { success: true, serviceName: service.name, message: r.message };
+    }
+
+    // AI: nedeljno unapređenje agenata (automatski samo nedeljom; ručno pokretanje ide uvek)
+    if (service.service_key === 'ai_improvement') {
+      const r = runScheduledImprovement(manual);
+      updateServiceLastRun(service.id, r.skipped ? 'Preskočeno' : 'Pokrenuto', r.message);
+      serverLogs.push({ id: serverLogs.length + 1, timestamp: new Date().toISOString(), level: 'info', message: `${triggerPrefix} ${service.name}: ${r.message}`, source: 'Scheduler' });
+      return { success: true, serviceName: service.name, skipped: r.skipped, message: r.message };
+    }
+
+    // EPS: preuzimanje računa za struju iz DMS-a (od 14. u mesecu u 06:00 i 12:00, dok se ne preuzme novi račun)
+    if (service.service_key === 'eps_dms_fetch') {
+      const r = await runScheduledDmsFetch(manual);
+      if (r.quiet) return { success: true, serviceName: service.name, skipped: r.skipped, message: r.message };
+      // Mail ide kad se čitanje završi (oko minut), da u njemu budu iznos i dospeće
+      if (r.processed && r.documentId) {
+        const documentId = r.documentId;
+        const log = (level: 'success' | 'error', message: string) => serverLogs.push({ id: serverLogs.length + 1, timestamp: new Date().toISOString(), level, message: `${service.name}: ${message}`, source: 'Scheduler' });
+        void r.processed
+          .then(() => sendNewInvoiceMail(documentId, service.recipients))
+          .then(sent => { if (sent) log('success', `Obaveštenje o novom računu poslato na: ${service.recipients.join(', ')}`); })
+          .catch(err => { console.error('[EPS] Mail o novom računu nije poslat:', err); log('error', `Mail o novom računu nije poslat: ${err?.message}`); });
+      }
+      updateServiceLastRun(service.id, r.status, r.message);
+      serverLogs.push({ id: serverLogs.length + 1, timestamp: new Date().toISOString(), level: r.status === 'Račun preuzet' ? 'success' : 'info', message: `${triggerPrefix} ${service.name}: ${r.message}`, source: 'Scheduler' });
+      return { success: true, serviceName: service.name, skipped: r.skipped, message: r.message };
     }
 
     if (service.service_key === 'dms_scheduled_mails') {

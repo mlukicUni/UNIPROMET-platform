@@ -33,6 +33,12 @@
     cctv_access: 'video.dozvole',
     cctv_usage: 'video.koriscenje',
     cameras: 'video.lista',
+    eps_invoices: 'eps.racuni',
+    eps_analysis: 'eps.analize',
+    eps_machines: 'eps.masine',
+    eps_compare: 'eps.masine_racuni',
+    eps_live: 'eps.masine_uzivo',
+    uni_ai: 'uniai.chat',
     ai_dev_plan: 'noleko.razvojni_plan',
     ai_phased_dev: 'noleko.fazni_razvoj',
     dms_analytics: 'dms.izvestaji',
@@ -47,13 +53,16 @@
   };
 
   /** data-section atribut u meniju -> ključ sekcije u katalogu */
-  const NAV_SECTION = { mreza: 'mreza', evidencija: 'evidencija', video_nadzor: 'video', noleko_ai: 'noleko', dms: 'dms', server: 'server' };
+  const NAV_SECTION = { mreza: 'mreza', evidencija: 'evidencija', video_nadzor: 'video', eps: 'eps', uni_ai: 'uniai', noleko_ai: 'noleko', dms: 'dms', server: 'server' };
+
+  /** AI administracija: samo Super admin (za razliku od Korisnika i rola, ni upravljači rolama nemaju pristup) */
+  const SUPER_STRICT_TABS = new Set(['ai_agent_mgmt', 'ai_sections', 'ai_logs']);
 
   /** Tabovi samo za Super admina (Korisnici i role: i za članove DMS-Admins, ograničeno na DMS role) */
   const SUPER_ONLY_TABS = new Set(['access_roles']);
 
   /** Lične stranice: nivo "Pregled" je dovoljan i za izmenu sopstvenih podešavanja (bez oznake "samo pregled") */
-  const PERSONAL_TABS = new Set(['cctv_monitoring']);
+  const PERSONAL_TABS = new Set(['cctv_monitoring', 'uni_ai']);
 
   /** Elementi čije prikazivanje zavisi od posebne akcije ili nivoa izmene */
   const GATED_ELEMENTS = {
@@ -73,6 +82,8 @@
     'btn-export-nodes-excel': { action: 'evidencija.cvorista:izvoz' },
     'btn-export-lines-excel': { action: 'evidencija.linije:izvoz' },
     'btn-export-mts-excel': { action: 'evidencija.mts:izvoz' },
+    'eps-btn-fetch': { action: 'eps.racuni:ucitavanje' },
+    'eps-btn-upload': { action: 'eps.racuni:ucitavanje' },
     'btnBrowseFiles': { action: 'dms.izvestaji:ucitavanje' },
     'dmsUserNew': { edit: 'dms_users' },
     'dms-btn-clear-all': { action: 'dms.izvestaji:ucitavanje' },
@@ -97,6 +108,7 @@
 
   function level(tab) {
     if (!access) return 'edit';
+    if (SUPER_STRICT_TABS.has(tab)) return access.isSuperAdmin ? 'edit' : 'none';
     if (SUPER_ONLY_TABS.has(tab)) return access.isSuperAdmin || access.canManageRoles ? 'edit' : 'none';
     if (access.isSuperAdmin) return 'edit';
     const key = TAB_ITEM[tab];

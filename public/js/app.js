@@ -419,6 +419,42 @@ function setupNavigationHandlers() {
       title: 'Fazni Razvoj',
       subtitle: 'NOLEKO AI Development'
     },
+    eps_invoices: {
+      title: 'Računi za struju',
+      subtitle: 'EPS potrošnja: računi, stanje obrade i provere'
+    },
+    eps_analysis: {
+      title: 'Analiza potrošnje',
+      subtitle: 'EPS potrošnja: grafikoni, nalazi i moguće uštede'
+    },
+    eps_machines: {
+      title: 'Potrošnja mašina',
+      subtitle: 'EPS potrošnja: mašine iz SCADA sistema, na 15 minuta'
+    },
+    eps_compare: {
+      title: 'Mašine i računi',
+      subtitle: 'EPS potrošnja: koliko od računa troše mašine, a koliko ostalo'
+    },
+    eps_live: {
+      title: 'Mašine uživo',
+      subtitle: 'EPS potrošnja: trenutna snaga i stanje mašina'
+    },
+    uni_ai: {
+      title: 'Uni AI',
+      subtitle: 'Pitajte AI o podacima platforme: odgovara samo na osnovu vaših prava'
+    },
+    ai_agent_mgmt: {
+      title: 'AI Agent Menadžment',
+      subtitle: 'AI administracija: provajderi, modeli, agenti, pravila i znanje'
+    },
+    ai_sections: {
+      title: 'AI Sekcije',
+      subtitle: 'AI administracija: sekcije platforme, pravila, modeli i test skup'
+    },
+    ai_logs: {
+      title: 'AI Logovi',
+      subtitle: 'AI administracija: pozivi, potrošnja i dnevnik izmena'
+    },
     dms_analytics: {
       title: 'DMS Izveštaji i Analitika',
       subtitle: 'DMS Analiza podataka: poređenje izveštaja kroz vremenske tačke'
@@ -466,6 +502,15 @@ function setupNavigationHandlers() {
     equipment_dictionaries: 'evidencija',
     ai_dev_plan: 'noleko_ai',
     ai_phased_dev: 'noleko_ai',
+    eps_invoices: 'eps',
+    eps_analysis: 'eps',
+    eps_machines: 'eps',
+    eps_compare: 'eps',
+    eps_live: 'eps',
+    uni_ai: 'uni_ai',
+    ai_agent_mgmt: 'ai_admin',
+    ai_sections: 'ai_admin',
+    ai_logs: 'ai_admin',
     dms_analytics: 'dms',
     dms_users: 'dms',
     dms_reminder: 'dms',
@@ -748,6 +793,14 @@ function setupNavigationHandlers() {
         window.NolekoPlanModule.onTabActivated();
       }
     }
+
+    if (tabId === 'eps_invoices' && window.EpsModule) window.EpsModule.onTabActivated();
+    if (tabId === 'eps_analysis' && window.EpsAnalysis) window.EpsAnalysis.onTabActivated();
+    if (window.EpsMachines) window.EpsMachines.onTab(tabId);
+    if (tabId === 'uni_ai' && window.UniAi) window.UniAi.onTabActivated();
+    if (tabId === 'ai_agent_mgmt' && window.AiAdminMgmt) window.AiAdminMgmt.onTabActivated();
+    if (tabId === 'ai_sections' && window.AiAdminSections) window.AiAdminSections.onTabActivated();
+    if (tabId === 'ai_logs' && window.AiAdminLogs) window.AiAdminLogs.onTabActivated();
 
     if (tabId.startsWith('dms_')) {
       if (window.DmsModule && typeof window.DmsModule.onTabActivated === 'function') {
@@ -8132,6 +8185,26 @@ function renderScheduledServicesTab() {
       avatarClass = 'sched-avatar-custom';
       iconName = 'bell-ring';
       targetLabel = 'DMS Analiza podataka (podsetnik)';
+      targetBadgeClass = 'sched-target-custom';
+    } else if (service.service_key === 'ai_live_knowledge') {
+      avatarClass = 'sched-avatar-custom';
+      iconName = 'brain';
+      targetLabel = 'AI: baza znanja (Evidencija)';
+      targetBadgeClass = 'sched-target-custom';
+    } else if (service.service_key === 'eps_dms_fetch') {
+      avatarClass = 'sched-avatar-custom';
+      iconName = 'zap';
+      targetLabel = 'EPS računi (DMS, od 14. u mesecu)';
+      targetBadgeClass = 'sched-target-custom';
+    } else if (service.service_key === 'ai_maintenance') {
+      avatarClass = 'sched-avatar-custom';
+      iconName = 'eraser';
+      targetLabel = 'AI: noćno održavanje';
+      targetBadgeClass = 'sched-target-custom';
+    } else if (service.service_key === 'ai_improvement') {
+      avatarClass = 'sched-avatar-custom';
+      iconName = 'lightbulb';
+      targetLabel = 'AI: unapređenje agenata (nedeljno)';
       targetBadgeClass = 'sched-target-custom';
     } else if (service.service_key === 'azure_secret_expiry') {
       avatarClass = 'sched-avatar-custom';

@@ -31,6 +31,28 @@ async function main() {
   if (integrity !== 'ok') throw new Error(`integrity_check: ${integrity}`);
   console.log(`[backup] ${path.basename(out)} (${Math.round(fs.statSync(out).size / 1024)} KB) integrity ok`);
 
+  // Originalni fajlovi baze znanja (AI) i EPS računi idu u backup zajedno sa bazom: kopija novih i izmenjenih fajlova (obrisani ostaju u kopiji)
+  for (const folder of ['ai-knowledge', 'eps']) try {
+    const srcDir = path.join(root, 'data', 'files', folder);
+    const dstDir = path.join(root, 'data', 'backups', folder);
+    let copied = 0;
+    const walk = (from, to) => {
+      for (const e of fs.readdirSync(from, { withFileTypes: true })) {
+        const a = path.join(from, e.name), b = path.join(to, e.name);
+        if (e.isDirectory()) { walk(a, b); continue; }
+        const st = fs.statSync(a);
+        if (!fs.existsSync(b) || fs.statSync(b).size !== st.size) {
+          fs.mkdirSync(to, { recursive: true });
+          fs.copyFileSync(a, b);
+          copied++;
+        }
+      }
+    };
+    if (fs.existsSync(srcDir)) { walk(srcDir, dstDir); console.log(`[backup] ${folder}: kopirano fajlova: ${copied}`); }
+  } catch (err) {
+    console.error(`[backup] ${folder} kopija nije uspela:`, err.message);
+  }
+
   const cutoff = Date.now() - keepDays * 24 * 3600 * 1000;
   for (const f of fs.readdirSync(dir)) {
     if (!/^unipromet_.*\.db$/.test(f)) continue;

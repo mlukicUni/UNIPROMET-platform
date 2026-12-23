@@ -112,6 +112,32 @@ export const PERMISSION_CATALOG: SectionDef[] = [
     ]
   },
   {
+    key: 'eps',
+    label: 'EPS POTROŠNJA',
+    icon: 'zap',
+    items: [
+      {
+        key: 'eps.racuni', label: 'Računi za struju', tab: 'eps_invoices',
+        actions: [{ key: 'ucitavanje', label: 'Preuzimanje, čitanje i brisanje neproknjiženih računa' }]
+      },
+      { key: 'eps.analize', label: 'Analiza potrošnje', tab: 'eps_analysis', actions: [] },
+      {
+        key: 'eps.masine', label: 'Potrošnja mašina', tab: 'eps_machines',
+        actions: [{ key: 'podesavanje', label: 'Raspored mašina po brojilima i ručno povlačenje SCADA podataka' }]
+      },
+      { key: 'eps.masine_racuni', label: 'Mašine i računi', tab: 'eps_compare', actions: [] },
+      { key: 'eps.masine_uzivo', label: 'Mašine uživo', tab: 'eps_live', actions: [] }
+    ]
+  },
+  {
+    key: 'uniai',
+    label: 'UNI AI',
+    icon: 'sparkles',
+    items: [
+      { key: 'uniai.chat', label: 'Uni AI', tab: 'uni_ai', actions: [] }
+    ]
+  },
+  {
     key: 'noleko',
     label: 'NOLEKO AI DEVELOPMENT',
     icon: 'brain',

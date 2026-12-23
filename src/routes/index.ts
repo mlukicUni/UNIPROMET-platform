@@ -16,10 +16,14 @@ import { switchesRouter } from './switches.routes';
 import { accessRouter } from './access.routes';
 import { monitoringRouter } from './monitoring.routes';
 import { nolekoDocsRouter } from './nolekoDocs.routes';
+import { aiAdminRouter } from './aiAdmin.routes';
+import { uniAiRouter } from './uniAi.routes';
 import { dmsRouter } from './dms.routes';
 import { syncRouter } from './sync.routes';
 import { usageRouter } from './usage.routes';
 import { clipsRouter } from './clips.routes';
+import { epsRouter } from './eps.routes';
+import { scadaRouter } from './scada.routes';
 
 export const apiRouter = Router();
 
@@ -44,10 +48,14 @@ apiRouter.use('/auth', authRouter);
 apiRouter.use('/access', accessRouter);
 apiRouter.use('/monitoring', monitoringRouter);
 apiRouter.use('/noleko/docs', nolekoDocsRouter);
+apiRouter.use('/ai-admin', aiAdminRouter);
+apiRouter.use('/ai', uniAiRouter);
 apiRouter.use('/dms', dmsRouter);
 apiRouter.use('/sync', syncRouter);
 apiRouter.use('/usage', usageRouter);
 apiRouter.use('/clips', clipsRouter);
+apiRouter.use('/eps', epsRouter);
+apiRouter.use('/scada', scadaRouter);
 
 // Dedicated mail endpoints under /mail
 apiRouter.use('/mail', mailRouter);

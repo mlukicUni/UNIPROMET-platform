@@ -575,5 +575,30 @@ export const navisionService = {
     if (!employeeNo) return null;
     const map = await this.getEmployeesMap([employeeNo]);
     return map[employeeNo] || null;
+  },
+
+  /**
+   * Spisak svih zaposlenih (matični broj, ime, prezime) iz obe firme, bez kesa: koristi ga AI jezgro za
+   * prepoznavanje imena i brojeva u tekstu pre slanja provajderu (maskiranje). Vraća null ako Navision nije dostupan.
+   */
+  async listEmployeesBasic(): Promise<{ employee_no: string; first_name: string; last_name: string; hr_status: string }[] | null> {
+    const activePool = await getPool();
+    if (!activePool) return null;
+    try {
+      const status = `CASE WHEN e.[Status] = 1 THEN 'Neaktivan' WHEN e.[Status] = 2 THEN 'Napustio preduzeće' ELSE 'Aktivan' END`;
+      const result = await activePool.request().query(`
+        SELECT e.[No_] AS employee_no, RTRIM(e.[First Name]) AS first_name, RTRIM(e.[Last Name]) AS last_name, ${status} AS hr_status
+        FROM dbo.[Unipromet d_o_o$HR Employee] e
+        UNION ALL
+        SELECT e.[No_], RTRIM(e.[First Name]), RTRIM(e.[Last Name]), ${status}
+        FROM dbo.[Noleko$HR Employee] e
+      `);
+      return result.recordset.map((r: any) => ({
+        employee_no: cleanStr(r.employee_no), first_name: cleanStr(r.first_name), last_name: cleanStr(r.last_name), hr_status: String(r.hr_status || 'Aktivan')
+      })).filter((r: any) => r.employee_no);
+    } catch (err: any) {
+      console.warn('[NavisionService] Spisak zaposlenih nije učitan:', err.message);
+      return null;
+    }
   }
 };

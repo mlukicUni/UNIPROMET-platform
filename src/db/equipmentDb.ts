@@ -743,9 +743,8 @@ export const equipmentDb = {
             CAST(e.id AS TEXT) || ' ' || 
             COALESCE(e.name, '') || ' ' || 
             COALESCE(e.employee_no, '') || ' ' || 
-            COALESCE(e.inventory_no, '') || ' ' || 
-            COALESCE(e.custom_code, '') || ' ' || 
-            COALESCE(e.description, '') || ' ' || 
+            COALESCE(e.inventory_no, '') || ' ' ||
+            COALESCE(e.description, '') || ' ' ||
             COALESCE(e.comment, '') || ' ' || 
             COALESCE(e.date_purchased, '') || ' ' || 
             COALESCE(c.name, '') || ' ' || 

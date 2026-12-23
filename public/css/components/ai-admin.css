@@ -1,0 +1,210 @@
+/**
+ * ==========================================================================
+ * UNIPROMET IT ADMIN - AI ADMINISTRACIJA (samo Super admin)
+ * Koristi postojeći dizajn sistem (panel-box, eq-pill-btn, inv-camera-table,
+ * glass-input, btn-*, modali). Ovde su samo dodatne komponente (prefiks aia-).
+ * ==========================================================================
+ */
+
+.aia-root .panel-box-body { padding-top: 2px; }
+
+/* ---- Podstranice (pilule) ---- */
+.aia-pane { display: none; }
+.aia-pane.active { display: block; animation: aiaFade 0.2s ease forwards; }
+@keyframes aiaFade { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
+
+/* ---- Kartice ---- */
+.aia-card {
+  margin-top: 14px;
+  padding: 14px 16px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: var(--radius-md);
+  background: rgba(255, 255, 255, 0.02);
+}
+.aia-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+.aia-card h6 {
+  margin: 0;
+  font-family: var(--font-heading);
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--yellow-primary);
+}
+.aia-card-sub { font-size: 0.74rem; color: var(--text-muted); margin: 2px 0 0; }
+.aia-card-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+
+.aia-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 14px; }
+.aia-grid > .aia-card { margin-top: 14px; }
+
+/* ---- Alatna traka ---- */
+.aia-toolbar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 14px; }
+.aia-root .aia-toolbar .glass-select,
+.aia-root .aia-toolbar .glass-input { width: auto !important; min-width: 150px; flex: 0 0 auto; }
+.aia-spacer { flex: 1; }
+
+/* ---- Oznake ---- */
+.aia-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-size: 0.66rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: #cbd5e1;
+}
+.aia-badge i, .aia-badge svg { width: 11px; height: 11px; }
+.aia-badge.ok { background: rgba(16, 185, 129, 0.12); border-color: rgba(16, 185, 129, 0.4); color: #6ee7b7; }
+.aia-badge.warn { background: rgba(245, 158, 11, 0.12); border-color: rgba(245, 158, 11, 0.4); color: #fcd34d; }
+.aia-badge.err { background: rgba(239, 68, 68, 0.12); border-color: rgba(239, 68, 68, 0.4); color: #fca5a5; }
+.aia-badge.info { background: rgba(56, 189, 248, 0.12); border-color: rgba(56, 189, 248, 0.4); color: #7dd3fc; }
+.aia-badge.gold { background: rgba(255, 184, 0, 0.12); border-color: rgba(255, 184, 0, 0.35); color: var(--yellow-primary); }
+
+/* ---- Forme ---- */
+.aia-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px 14px; }
+.aia-form .wide { grid-column: 1 / -1; }
+.aia-field label {
+  display: block;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  margin-bottom: 5px;
+}
+.aia-field .aia-hint { font-size: 0.72rem; color: var(--text-dim); margin-top: 4px; }
+.aia-check { display: inline-flex; align-items: center; gap: 8px; font-size: 0.84rem; color: #e2e8f0; cursor: pointer; }
+.aia-check input { accent-color: var(--yellow-primary); width: 15px; height: 15px; }
+.aia-checks { display: flex; flex-wrap: wrap; gap: 8px 18px; }
+
+.aia-code {
+  width: 100%;
+  min-height: 220px;
+  resize: vertical;
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+  line-height: 1.5;
+}
+
+/* ---- Pregled ključ/vrednost ---- */
+.aia-kv { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; font-size: 0.82rem; margin: 0; }
+.aia-kv dt { color: var(--text-muted); }
+.aia-kv dd { margin: 0; color: #f1f5f9; word-break: break-word; }
+
+/* ---- Podela: spisak + detalji ---- */
+.aia-split { display: grid; grid-template-columns: 270px minmax(0, 1fr); gap: 16px; margin-top: 14px; align-items: start; }
+@media (max-width: 900px) { .aia-split { grid-template-columns: 1fr; } }
+.aia-list { display: flex; flex-direction: column; gap: 6px; }
+.aia-list-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.02);
+  color: #cbd5e1;
+  font-size: 0.84rem;
+  font-weight: 600;
+  cursor: pointer;
+  text-align: left;
+  transition: all 0.15s ease;
+}
+.aia-list-item:hover { background: rgba(255, 255, 255, 0.06); border-color: rgba(255, 255, 255, 0.18); }
+.aia-list-item.active { background: rgba(255, 184, 0, 0.12); border-color: var(--yellow-primary); color: #fff; }
+.aia-list-item .aia-li-main { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.aia-list-item i, .aia-list-item svg { width: 15px; height: 15px; color: var(--text-dim); flex-shrink: 0; }
+.aia-list-item.active i, .aia-list-item.active svg { color: var(--yellow-primary); }
+
+/* ---- Tabele ---- */
+.aia-root .inv-table-wrapper { margin-top: 10px; }
+.aia-root .inv-camera-table td.num, .aia-root .inv-camera-table th.num { text-align: right; font-variant-numeric: tabular-nums; }
+.aia-root .inv-camera-table tr.is-clickable { cursor: pointer; }
+.aia-actions-cell { display: flex; gap: 6px; justify-content: flex-end; }
+.aia-mono { font-family: var(--font-mono); font-size: 0.76rem; }
+.aia-muted { color: var(--text-muted); }
+.aia-dim { color: var(--text-dim); }
+.aia-nowrap { white-space: nowrap; }
+.aia-empty { padding: 26px 10px; text-align: center; color: var(--text-dim); font-size: 0.84rem; }
+
+/* ---- Odgovor probnog upita ---- */
+.aia-answer {
+  margin-top: 10px;
+  padding: 12px 14px;
+  border-radius: var(--radius-sm);
+  border: 1px solid rgba(255, 184, 0, 0.25);
+  background: rgba(255, 184, 0, 0.05);
+  font-size: 0.86rem;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.aia-answer.err { border-color: rgba(239, 68, 68, 0.4); background: rgba(239, 68, 68, 0.06); }
+.aia-answer-meta { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+
+/* ---- Traka potrošnje ---- */
+.aia-bar { height: 7px; border-radius: 999px; background: rgba(255, 255, 255, 0.08); overflow: hidden; min-width: 90px; }
+.aia-bar > span { display: block; height: 100%; border-radius: 999px; background: var(--status-success); }
+.aia-bar.warn > span { background: var(--status-warning); }
+.aia-bar.err > span { background: var(--status-error); }
+
+/* ---- Pregled verzija pravila ---- */
+.aia-rule-note {
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  font-size: 0.78rem; color: var(--text-muted); margin-bottom: 8px;
+}
+
+/* ---- Stablo lanca poziva ---- */
+.aia-tree-row {
+  display: grid;
+  grid-template-columns: minmax(180px, 1fr) 90px 90px 80px 90px;
+  gap: 10px;
+  align-items: center;
+  padding: 7px 10px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+  font-size: 0.8rem;
+}
+.aia-tree-row.is-head { font-size: 0.68rem; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-muted); }
+.aia-tree-name { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.aia-tree-name span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.aia-tree-name i, .aia-tree-name svg { width: 13px; height: 13px; color: var(--text-dim); flex-shrink: 0; }
+
+/* ---- Procena kredita ---- */
+.aia-credit { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+.aia-credit b { font-family: var(--font-heading); font-size: 1.5rem; color: #fff; }
+
+.aia-note {
+  display: flex; gap: 8px; align-items: flex-start;
+  font-size: 0.78rem; color: var(--text-muted);
+  padding: 9px 12px; margin-top: 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid rgba(56, 189, 248, 0.25);
+  background: rgba(56, 189, 248, 0.05);
+}
+.aia-note i, .aia-note svg { width: 15px; height: 15px; color: var(--status-info); flex-shrink: 0; margin-top: 1px; }
+
+/* Štikle i izbor u poljima: obične oznake, ne naslovi polja */
+.aia-field label.aia-check,
+.aia-checks label,
+.aia-field .aia-checks label {
+  display: inline-flex;
+  margin: 0;
+  text-transform: none;
+  letter-spacing: 0;
+  font-size: 0.84rem;
+  font-weight: 500;
+  color: #e2e8f0;
+}
