@@ -13,6 +13,10 @@ Verzija se vidi na platformi (bočna traka i Kontrolna tabla → informacije o s
 
 ## [Neobjavljeno]
 
+## [1.4.0.4] - 2026-12-23
+
+- **EPS, preuzimanje računa iz DMS-a:** ispravka greške „izabrano 0 stavki“. Broj izabranih stavki se čitao dok se prozor DMS-a još otvarao; sada se čeka do 3 s da stigne, a ako ostane 0, red se bira ponovo (do 4 puta). Preuzimanje se i dalje potvrđuje samo kad je izabrana tačno jedna stavka.
+
 ## [1.4.0.3] - 2026-12-23
 
 - **EPS, preuzimanje računa iz DMS-a:** PIB se u pretragu Arhive kuca preko stare vrednosti, kao sa tastature, a tabela Arhive se prepoznaje po koloni „Datum kreiranja“. Uz snimak poslednje greške čuva se i zapis toka i rasporeda polja (`data/dms-proba/greska.txt`).
