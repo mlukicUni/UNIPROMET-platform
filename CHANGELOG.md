@@ -13,6 +13,10 @@ Verzija se vidi na platformi (bočna traka i Kontrolna tabla → informacije o s
 
 ## [Neobjavljeno]
 
+## [1.4.0.1] - 2026-12-23
+
+- **EPS, preuzimanje računa iz DMS-a:** ispravka greške „PIB nije ostao upisan u pretragu Arhive“. Alat sada čeka da se Arhiva učita, proverava da li je PIB ostao upisan i po potrebi ponavlja pretragu do 4 puta. Kad preuzimanje ne uspe, na serveru ostaje snimak ekrana poslednje greške (`data/dms-proba/greska.png`).
+
 ## [1.4.0] - 2026-12-23
 
 Prvo izdanje sa AI platformom (UNI AI i AI ADMINISTRACIJA) i sekcijom EPS POTROŠNJA (računi za struju i potrošnja mašina). Nove sekcije vidi samo Super admin dok se pristup ne dodeli kroz role; AI ADMINISTRACIJA je uvek samo za Super admina. Na serveru: `CLAUDE_SERVICE_API_KEY` za AI, Google Chrome i `DMS_USER`, `DMS_PASS`, `DMS_BROWSER_CHANNEL=chrome` za preuzimanje računa, `SCADA_PROXY_URL` i `SCADA_PROXY_TOKEN` za mašine. NOLEKO AI je privremeno sakriven iz menija.
