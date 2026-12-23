@@ -6,6 +6,7 @@ import {
 } from '../../db/epsDb';
 import { CheckIssue, parseSr, RawInvoice } from './epsChecks';
 import { readInvoice } from './epsReader';
+import path from 'path';
 import { dmsConfigured, DmsError, fetchFromDms, nextMissingMonth } from './epsDmsSource';
 
 /**
@@ -42,7 +43,7 @@ async function fetchFromDmsSource(by: string): Promise<ReceiveResult> {
     if (dmsRun.steps.length > 40) dmsRun.steps.shift();
   };
   try {
-    const inv = await fetchFromDms({ target, log });
+    const inv = await fetchFromDms({ target, log, debugDir: path.join(process.cwd(), 'data', 'dms-proba') });
     if (!inv) {
       const message = `U DMS-u još nema računa za ${monthLabel(target.year, target.month)}`;
       Object.assign(dmsRun, { ok: true, message });
