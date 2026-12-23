@@ -134,10 +134,34 @@ async function waitForResults(page: Page, log: Log, what = 'rezultati pretrage u
   log(`   ${what} za ${Math.round((Date.now() - t0) / 1000)} s (redova: ${last.split('|')[0]}, ukupno: ${last.split('|')[1] || '?'})`);
 }
 
-/** Vrednosti upisane u poljima van tabele (pretraga Arhive) */
-const searchValues = (page: Page) => page.evaluate(() => [...document.querySelectorAll('input')]
-  .filter(i => !i.closest('table') && i.type !== 'password' && i.type !== 'hidden' && i.getBoundingClientRect().width > 0)
-  .map(i => i.value.trim()).filter(Boolean));
+/**
+ * Polje za pretragu Arhive: neposredno iznad tabele i u širini njenog vidljivog dela (redni broj među svim input poljima i vrednost).
+ * Panel „Filteri“ stoji desno od tabele, delom van prozora, i ima svoja polja na istoj visini; ona se ne smeju dirati.
+ * Tabela je šira od prikaza i skroluje se, pa se meri njen vidljiv deo, a ne cela širina.
+ */
+const findSearch = (page: Page) => page.evaluate(() => {
+  const table = [...document.querySelectorAll('table')].find(t => t.querySelector('thead') && t.getBoundingClientRect().width > 0);
+  if (!table) return null;
+  const t = table.getBoundingClientRect();
+  let left = Math.max(t.left, 0), right = Math.min(t.right, window.innerWidth), top = t.top;
+  for (let p = table.parentElement; p && p !== document.body; p = p.parentElement) {
+    const st = getComputedStyle(p);
+    if (st.overflowX === 'visible' && st.overflowY === 'visible') continue;
+    const r = p.getBoundingClientRect();
+    left = Math.max(left, r.left); right = Math.min(right, r.right); top = Math.max(top, r.top);
+  }
+  let best: { index: number; value: string; bottom: number; x: number } | null = null;
+  [...document.querySelectorAll('input')].forEach((el, index) => {
+    if (el.closest('table') || ['hidden', 'password', 'checkbox', 'radio'].includes(el.type)) return;
+    const r = el.getBoundingClientRect();
+    if (!r.width || !r.height || getComputedStyle(el).visibility === 'hidden') return;
+    if (r.left < left - 20 || r.right > right + 20 || r.bottom > top + 15) return;
+    // Najbliže tabeli; u istom redu ono koje je više desno
+    if (!best || r.bottom > best.bottom + 10 || (Math.abs(r.bottom - best.bottom) <= 10 && r.left > best.x)) best = { index, value: el.value.trim(), bottom: r.bottom, x: r.left };
+  });
+  return best as { index: number; value: string } | null;
+});
+const searchHas = async (page: Page, pib: string) => (await findSearch(page))?.value === pib;
 
 /** Jedan pokušaj upisa PIB-a u pretragu; vraća da li je PIB ostao upisan i posle osvežavanja tabele */
 async function trySearch(page: Page, pib: string, log: Log): Promise<boolean> {
@@ -146,42 +170,34 @@ async function trySearch(page: Page, pib: string, log: Log): Promise<boolean> {
     const f = columnFilters.nth(i);
     if (await f.inputValue().catch(() => '')) { await f.fill(''); await f.press('Enter'); await page.waitForTimeout(1500); }
   }
-  const inputs = page.locator('input:visible:not([type=password]):not([type=checkbox]):not([type=radio])');
-  let best: { i: number; x: number } | null = null;
-  for (let i = 0; i < await inputs.count(); i++) {
-    const el = inputs.nth(i);
-    if (await el.evaluate(e => !!e.closest('table'))) continue;
-    const b = await el.boundingBox();
-    // Pretraga Arhive je desno iznad tabele
-    if (b && b.y < 300 && (!best || b.x > best.x)) best = { i, x: b.x };
-  }
-  if (!best) { log('   polje za pretragu Arhive nije nađeno'); return false; }
-  const field = inputs.nth(best.i);
-  const before = await field.inputValue();
-  if (before && before !== pib) log(`   u pretrazi je bilo „${before.slice(0, 40)}“; zamenjeno PIB-om`);
+  const found = await findSearch(page);
+  if (!found) throw new DmsError('Polje za pretragu Arhive nije nađeno.');
+  if (found.value && found.value !== pib) log(`   u pretrazi je bilo „${found.value.slice(0, 40)}“; zamenjeno PIB-om`);
+  const field = page.locator('input').nth(found.index);
   await field.fill('');
   await field.fill(pib);
   // Ako stranica još nije spremna, Blazor je iscrta ponovo i upis nestane: to se vidi pre slanja pretrage
   await page.waitForTimeout(700);
-  if (!(await searchValues(page)).includes(pib)) return false;
+  if (!(await searchHas(page, pib))) return false;
   await field.press('Enter');
   await page.waitForTimeout(1500);
-  if (!(await searchValues(page)).includes(pib)) return false;
+  if (!(await searchHas(page, pib))) return false;
   await waitForResults(page, log);
-  return (await searchValues(page)).includes(pib);
+  return searchHas(page, pib);
 }
 
 /** Upisuje PIB u pretragu Arhive; ako se upis izgubi (sporiji server ili veza), pokušava ponovo */
 export async function searchArchive(page: Page, pib: string, log: Log): Promise<void> {
   // Tek kad se spisak dokumenata smiri, stranica prima unos
   await waitForResults(page, log, 'Arhiva učitana', 25_000);
+  let lost = '';
   for (let n = 1; n <= SEARCH_TRIES; n++) {
-    let lost = 'PIB nije ostao upisan';
+    lost = 'PIB nije ostao upisan u pretragu Arhive.';
     try { if (await trySearch(page, pib, log)) return; } catch (err) { lost = (err as Error).message.split('\n')[0]; }
     log(`   pretraga, pokušaj ${n}/${SEARCH_TRIES}: ${lost}`);
     if (n < SEARCH_TRIES) await page.waitForTimeout(n * 2000);
   }
-  throw new DmsError(`PIB nije ostao upisan u pretragu Arhive ni posle ${SEARCH_TRIES} pokušaja.`);
+  throw new DmsError(`Pretraga Arhive nije uspela ni posle ${SEARCH_TRIES} pokušaja: ${lost}`);
 }
 
 /** Arhiva sa filterom po PIB-u; vraća redove ulaznih računa od EPS-a */
@@ -211,6 +227,8 @@ async function openArchive(page: Page, log: Log): Promise<{ rows: Locator; invoi
     const fromEps = row.pib ? row.pib === pib : /\bEPS\b/i.test(row.partner);
     if (/ulazni ra[čc]un/i.test(row.kind) && fromEps && row.createdTs) invoices.push(row);
   }
+  // Računi od EPS-a uvek postoje; prazan spisak znači da pretraga ili filteri nisu dobri, a ne da računa još nema
+  if (!invoices.length) throw new DmsError('Pretraga po PIB-u nije dala nijedan račun od EPS-a. Proverite filtere u Arhivi DMS-a.');
   log(`U Arhivi je pronađeno ${invoices.length} računa od EPS-a`);
   return { rows, invoices, nameCol: cName };
 }
