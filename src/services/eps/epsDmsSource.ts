@@ -29,6 +29,7 @@ import { pdfTextPages } from './epsChecks';
 const BASE = 'https://dms2.moj-eracun.rs';
 const MONTHS_CYR = ['ЈАНУАР', 'ФЕБРУАР', 'МАРТ', 'АПРИЛ', 'МАЈ', 'ЈУН', 'ЈУЛ', 'АВГУСТ', 'СЕПТЕМБАР', 'ОКТОБАР', 'НОВЕМБАР', 'ДЕЦЕМБАР'];
 const MAX_TRIES = 5;
+const SEARCH_TRIES = 4;
 const MONTHS_LAT = ['januar', 'februar', 'mart', 'april', 'maj', 'jun', 'jul', 'avgust', 'septembar', 'oktobar', 'novembar', 'decembar'];
 const ml = (y: number, m: number) => `${MONTHS_LAT[m - 1]} ${y}.`;
 
@@ -115,7 +116,7 @@ async function login(page: Page, log: Log): Promise<void> {
 }
 
 /** Posle pretrage DMS tek posle nekog vremena osveži tabelu: čeka se da se broj redova i prvi red ne menjaju 3 s (najduže 60 s) */
-async function waitForResults(page: Page, log: Log): Promise<void> {
+async function waitForResults(page: Page, log: Log, what = 'rezultati pretrage učitani', maxMs = 60_000): Promise<void> {
   const snap = () => page.evaluate(() => {
     const rows = document.querySelectorAll('table tbody tr');
     const total = (document.body.innerText.match(/Ukupni zapisi:\s*(\d+)/i) || [])[1] || '';
@@ -124,25 +125,22 @@ async function waitForResults(page: Page, log: Log): Promise<void> {
   const t0 = Date.now();
   await page.waitForTimeout(3000);
   let last = await snap(), stableSince = Date.now();
-  while (Date.now() - t0 < 60_000) {
+  while (Date.now() - t0 < maxMs) {
     await page.waitForTimeout(1000);
     const now = await snap();
     if (now !== last) { last = now; stableSince = Date.now(); continue; }
     if (Date.now() - stableSince >= 3000 && !now.startsWith('0|')) break;
   }
-  log(`   rezultati pretrage učitani za ${Math.round((Date.now() - t0) / 1000)} s (redova: ${last.split('|')[0]}, ukupno: ${last.split('|')[1] || '?'})`);
+  log(`   ${what} za ${Math.round((Date.now() - t0) / 1000)} s (redova: ${last.split('|')[0]}, ukupno: ${last.split('|')[1] || '?'})`);
 }
 
-/** Arhiva sa filterom po PIB-u; vraća redove ulaznih računa od EPS-a */
-async function openArchive(page: Page, log: Log): Promise<{ rows: Locator; invoices: DmsRow[]; nameCol: number }> {
-  log('Prijava je uspela, otvara se Arhiva');
-  await page.goto(BASE + '/Archive', { waitUntil: 'domcontentloaded' });
-  await page.locator('table tbody tr').first().waitFor({ state: 'visible', timeout: 30_000 }).catch(() => {});
-  await page.waitForTimeout(2000);
-  if (/\/login/i.test(new URL(page.url()).pathname)) throw new DmsError('Arhiva je vratila na prijavu.');
+/** Vrednosti upisane u poljima van tabele (pretraga Arhive) */
+const searchValues = (page: Page) => page.evaluate(() => [...document.querySelectorAll('input')]
+  .filter(i => !i.closest('table') && i.type !== 'password' && i.type !== 'hidden' && i.getBoundingClientRect().width > 0)
+  .map(i => i.value.trim()).filter(Boolean));
 
-  const pib = dmsPib();
-  log(`Pretraga Arhive po PIB-u EPS-a (${pib})`);
+/** Jedan pokušaj upisa PIB-a u pretragu; vraća da li je PIB ostao upisan i posle osvežavanja tabele */
+async function trySearch(page: Page, pib: string, log: Log): Promise<boolean> {
   const columnFilters = page.locator('table thead input:visible');
   for (let i = 0; i < await columnFilters.count(); i++) {
     const f = columnFilters.nth(i);
@@ -157,20 +155,46 @@ async function openArchive(page: Page, log: Log): Promise<{ rows: Locator; invoi
     // Pretraga Arhive je desno iznad tabele
     if (b && b.y < 300 && (!best || b.x > best.x)) best = { i, x: b.x };
   }
-  if (!best) throw new DmsError('Polje za pretragu Arhive nije nađeno.');
+  if (!best) { log('   polje za pretragu Arhive nije nađeno'); return false; }
   const field = inputs.nth(best.i);
   const before = await field.inputValue();
   if (before && before !== pib) log(`   u pretrazi je bilo „${before.slice(0, 40)}“; zamenjeno PIB-om`);
   await field.fill('');
   await field.fill(pib);
+  // Ako stranica još nije spremna, Blazor je iscrta ponovo i upis nestane: to se vidi pre slanja pretrage
+  await page.waitForTimeout(700);
+  if (!(await searchValues(page)).includes(pib)) return false;
   await field.press('Enter');
+  await page.waitForTimeout(1500);
+  if (!(await searchValues(page)).includes(pib)) return false;
   await waitForResults(page, log);
-  // Blazor posle pretrage iznova crta stranicu, pa stari pokazivač na polje može da pokazuje na drugo polje:
-  // proverava se da li je PIB u nekom polju van tabele i da li je to jedina vrednost u pretrazi
-  const searchValues = await page.evaluate(() => [...document.querySelectorAll('input')]
-    .filter(i => !i.closest('table') && i.type !== 'password' && i.type !== 'hidden' && i.getBoundingClientRect().width > 0)
-    .map(i => i.value.trim()).filter(Boolean));
-  if (!searchValues.includes(pib)) throw new DmsError('PIB nije ostao upisan u pretragu Arhive.');
+  return (await searchValues(page)).includes(pib);
+}
+
+/** Upisuje PIB u pretragu Arhive; ako se upis izgubi (sporiji server ili veza), pokušava ponovo */
+export async function searchArchive(page: Page, pib: string, log: Log): Promise<void> {
+  // Tek kad se spisak dokumenata smiri, stranica prima unos
+  await waitForResults(page, log, 'Arhiva učitana', 25_000);
+  for (let n = 1; n <= SEARCH_TRIES; n++) {
+    let lost = 'PIB nije ostao upisan';
+    try { if (await trySearch(page, pib, log)) return; } catch (err) { lost = (err as Error).message.split('\n')[0]; }
+    log(`   pretraga, pokušaj ${n}/${SEARCH_TRIES}: ${lost}`);
+    if (n < SEARCH_TRIES) await page.waitForTimeout(n * 2000);
+  }
+  throw new DmsError(`PIB nije ostao upisan u pretragu Arhive ni posle ${SEARCH_TRIES} pokušaja.`);
+}
+
+/** Arhiva sa filterom po PIB-u; vraća redove ulaznih računa od EPS-a */
+async function openArchive(page: Page, log: Log): Promise<{ rows: Locator; invoices: DmsRow[]; nameCol: number }> {
+  log('Prijava je uspela, otvara se Arhiva');
+  await page.goto(BASE + '/Archive', { waitUntil: 'domcontentloaded' });
+  await page.locator('table tbody tr').first().waitFor({ state: 'visible', timeout: 30_000 }).catch(() => {});
+  await page.waitForTimeout(2000);
+  if (/\/login/i.test(new URL(page.url()).pathname)) throw new DmsError('Arhiva je vratila na prijavu.');
+
+  const pib = dmsPib();
+  log(`Pretraga Arhive po PIB-u EPS-a (${pib})`);
+  await searchArchive(page, pib, log);
 
   const heads = (await page.locator('table thead th').allInnerTexts()).map(h => h.replace(/\bsearch\b/gi, '').replace(/\s+/g, ' ').trim()); // „search“ je tekst ikonice lupe
   const col = (re: RegExp) => heads.findIndex(h => re.test(h));
