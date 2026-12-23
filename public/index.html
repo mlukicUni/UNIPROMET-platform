@@ -43,7 +43,7 @@
   <link rel="stylesheet" href="/css/components/access.css">
   <link rel="stylesheet" href="/css/components/access-roles.css?v=20261203">
   <link rel="stylesheet" href="/css/components/camera-usage.css?v=20261205b">
-  <link rel="stylesheet" href="/css/components/monitoring.css?v=20261124_tabs">
+  <link rel="stylesheet" href="/css/components/monitoring.css?v=20261223_actionbar">
   <link rel="stylesheet" href="/css/components/noleko-docs.css">
   <link rel="stylesheet" href="/css/components/dms.css?v=20261105">
   <link rel="stylesheet" href="/css/components/dms-common.css?v=20261105">
@@ -1469,7 +1469,10 @@
                   <p class="panel-desc">Vaši tabovi sa gridovima kamera uživo, kao i tabovi koje su sa vašom rolom podelili drugi</p>
                 </div>
               </div>
-              <span class="panel-tag-dark" id="mon-summary">—</span>
+              <div class="mon-head-actions">
+                <button type="button" class="mon-sync-btn" id="mon-btn-sync-peer" data-super-only style="display: none;" title="Privremeno: povuci monitoring tabove sa drugog servera"><i data-lucide="refresh-cw"></i><span>Povuci tabove</span></button>
+                <span class="panel-tag-dark" id="mon-summary">—</span>
+              </div>
             </div>
 
             <div class="panel-box-body mon-body">
@@ -1483,14 +1486,17 @@
                 </div>
                 <button type="button" class="mon-tab-new" id="mon-btn-new-tab" title="Novi tab (ili ponovo otvori dodeljeni tab)"><i data-lucide="plus"></i></button>
                 <button type="button" class="mon-tab-list-btn" id="mon-btn-tab-list" style="display: none;" title="Svi tabovi — izaberite tab sa spiska"><i data-lucide="list"></i><span id="mon-tab-list-count">0</span></button>
+                <button type="button" class="mon-tab-list-btn" id="mon-btn-hidden" style="display: none;" title="Sakriveni deljeni tabovi"><i data-lucide="eye-off"></i></button>
+              </div>
+
+              <!-- Alatke izabranog taba: traka se stapa sa aktivnim tabom -->
+              <div class="mon-actionbar">
                 <div class="mon-tabbar-tools">
                   <span class="mon-stream-warn" id="mon-stream-warn" style="display: none;" title="Svaki živi strim ide preko servera">
                     <i data-lucide="alert-triangle"></i><span></span>
                   </span>
                   <span class="mon-shared-badge" id="mon-shared-badge" style="display: none;"><i data-lucide="share-2"></i><span></span></span>
-                  <button type="button" class="mon-tool-btn mon-tool-icon" id="mon-btn-hidden" style="display: none;" title="Sakriveni deljeni tabovi"><i data-lucide="eye-off"></i></button>
                   <button type="button" class="mon-tool-btn" id="mon-btn-edit" title="Izmeni tab (naziv, šablon, kamere)"><i data-lucide="pencil"></i><span>Izmeni</span></button>
-                  <button type="button" class="mon-tool-btn" id="mon-btn-sync-peer" data-super-only style="display: none;" title="Privremeno: povuci monitoring tabove sa drugog servera"><i data-lucide="download-cloud"></i><span>Povuci tabove</span></button>
                   <button type="button" class="mon-tool-btn" id="mon-btn-share" style="display: none;" title="Podeli tab sa dozvolama za kamere"><i data-lucide="share-2"></i><span>Podeli</span></button>
                   <div class="mon-tool-group">
                     <button type="button" class="mon-tool-btn" id="mon-btn-rotation" title="Pokreni / zaustavi rotaciju tabova"><i data-lucide="repeat"></i><span>Rotacija</span></button>

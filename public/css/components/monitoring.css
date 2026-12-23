@@ -19,8 +19,18 @@
   gap: 6px;
   padding: 10px 14px 0;
   background: var(--bg-surface);
-  border-bottom: 1px solid var(--border-subtle);
   min-height: 50px;
+}
+
+/* Traka sa alatkama izabranog taba: ista boja kao aktivni tab, pa izgleda kao njegov nastavak.
+   Linija na vrhu trake prolazi ispod neaktivnih tabova, a aktivni tab je prekriva (1px preklop). */
+.mon-actionbar {
+  display: flex;
+  align-items: center;
+  padding: 8px 14px;
+  background: var(--bg-card);
+  border-top: 1px solid var(--border-medium);
+  border-bottom: 1px solid var(--border-subtle);
 }
 
 /* Tabovi: bez trake za skrolovanje; kad ne staju, pojavljuju se strelice (JS dodaje .has-overflow) */
@@ -30,6 +40,8 @@
   align-items: flex-end;
   min-width: 0;
   flex: 0 1 auto;
+  margin-bottom: -1px;
+  z-index: 1;
 }
 
 .mon-tabs {
@@ -201,6 +213,7 @@
   user-select: none;
   transition: var(--transition-fast);
   flex-shrink: 0;
+  margin-bottom: 1px;
 }
 
 .mon-tab:hover {
@@ -213,6 +226,8 @@
   color: var(--white-pure);
   border-color: var(--border-medium);
   box-shadow: inset 0 2px 0 var(--yellow-primary);
+  height: 39px;
+  margin-bottom: 0;
 }
 
 .mon-tab.is-dragging {
@@ -321,10 +336,51 @@
 .mon-tabbar-tools {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   gap: 6px;
-  margin-left: auto;
-  padding-bottom: 6px;
-  flex-shrink: 0;
+  width: 100%;
+}
+
+/* Upozorenje i oznaka deljenja stoje levo, dugmad desno (::before je razmak između njih) */
+.mon-tabbar-tools::before { content: ''; flex: 1; }
+.mon-tabbar-tools > * { order: 1; }
+.mon-tabbar-tools > .mon-stream-warn { order: -2; }
+.mon-tabbar-tools > .mon-shared-badge { order: -1; }
+
+/* Sinhronizacija u kutiji sa naslovom */
+.mon-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.mon-sync-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 28px;
+  padding: 0 12px;
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  border-radius: var(--radius-sm);
+  background: rgba(56, 189, 248, 0.12);
+  color: #38bdf8;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: var(--transition-fast);
+}
+
+.mon-sync-btn:hover {
+  border-color: #38bdf8;
+  background: rgba(56, 189, 248, 0.22);
+}
+
+.mon-sync-btn svg {
+  width: 14px;
+  height: 14px;
 }
 
 .mon-tool-group {
@@ -414,7 +470,7 @@
 /* ---- Pozornica i grid ---- */
 .mon-stage {
   position: relative;
-  height: calc(100vh - 250px);
+  height: calc(100vh - 298px);
   min-height: 420px;
   background: #05070a;
   overflow: hidden;
@@ -1695,10 +1751,6 @@
 @media (max-width: 768px) {
   .mon-tabbar {
     flex-wrap: wrap;
-  }
-  .mon-tabbar-tools {
-    width: 100%;
-    justify-content: flex-end;
   }
   .mon-stage {
     height: 60vh;
