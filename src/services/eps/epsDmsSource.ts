@@ -140,7 +140,8 @@ async function waitForResults(page: Page, log: Log, what = 'rezultati pretrage u
  * Tabela je šira od prikaza i skroluje se, pa se meri njen vidljiv deo, a ne cela širina.
  */
 const findSearch = (page: Page) => page.evaluate(() => {
-  const table = [...document.querySelectorAll('table')].find(t => t.querySelector('thead') && t.getBoundingClientRect().width > 0);
+  // Kalendari u panelu „Filteri“ su takođe tabele: prava je ona sa kolonom „Datum kreiranja“
+  const table = [...document.querySelectorAll('table')].find(t => /Datum kreiranja/i.test(t.querySelector('thead')?.textContent || '') && t.getBoundingClientRect().width > 0);
   if (!table) return null;
   const t = table.getBoundingClientRect();
   let left = Math.max(t.left, 0), right = Math.min(t.right, window.innerWidth), top = t.top;
@@ -164,7 +165,7 @@ const findSearch = (page: Page) => page.evaluate(() => {
 const searchHas = async (page: Page, pib: string) => (await findSearch(page))?.value === pib;
 
 /** Jedan pokušaj upisa PIB-a u pretragu; vraća da li je PIB ostao upisan i posle osvežavanja tabele */
-async function trySearch(page: Page, pib: string, log: Log): Promise<boolean> {
+async function trySearch(page: Page, pib: string, log: Log, n: number): Promise<boolean> {
   const columnFilters = page.locator('table thead input:visible');
   for (let i = 0; i < await columnFilters.count(); i++) {
     const f = columnFilters.nth(i);
@@ -174,16 +175,22 @@ async function trySearch(page: Page, pib: string, log: Log): Promise<boolean> {
   if (!found) throw new DmsError('Polje za pretragu Arhive nije nađeno.');
   if (found.value && found.value !== pib) log(`   u pretrazi je bilo „${found.value.slice(0, 40)}“; zamenjeno PIB-om`);
   const field = page.locator('input').nth(found.index);
-  await field.fill('');
-  await field.fill(pib);
+  const lost = async (when: string) => { const f = await findSearch(page); log(`   ${when} u pretrazi je „${f ? f.value.slice(0, 40) : 'polje nije nađeno'}“`); return false; };
+  // Kao korisnik: označi se stara vrednost i preko nje se kuca. Pražnjenje polja bi pokrenulo pretragu i vratilo staru vrednost.
+  // Parni pokušaji upisuju vrednost odjednom, za slučaj da se kucanje prekida osvežavanjem stranice
+  if (n % 2) {
+    await field.click();
+    await field.press('ControlOrMeta+a');
+    await field.pressSequentially(pib, { delay: 60 });
+  } else await field.fill(pib);
   // Ako stranica još nije spremna, Blazor je iscrta ponovo i upis nestane: to se vidi pre slanja pretrage
   await page.waitForTimeout(700);
-  if (!(await searchHas(page, pib))) return false;
+  if (!(await searchHas(page, pib))) return lost('posle upisa');
   await field.press('Enter');
   await page.waitForTimeout(1500);
-  if (!(await searchHas(page, pib))) return false;
+  if (!(await searchHas(page, pib))) return lost('posle slanja');
   await waitForResults(page, log);
-  return searchHas(page, pib);
+  return (await searchHas(page, pib)) || lost('posle osvežavanja tabele');
 }
 
 /** Upisuje PIB u pretragu Arhive; ako se upis izgubi (sporiji server ili veza), pokušava ponovo */
@@ -193,7 +200,7 @@ export async function searchArchive(page: Page, pib: string, log: Log): Promise<
   let lost = '';
   for (let n = 1; n <= SEARCH_TRIES; n++) {
     lost = 'PIB nije ostao upisan u pretragu Arhive.';
-    try { if (await trySearch(page, pib, log)) return; } catch (err) { lost = (err as Error).message.split('\n')[0]; }
+    try { if (await trySearch(page, pib, log, n)) return; } catch (err) { lost = (err as Error).message.split('\n')[0]; }
     log(`   pretraga, pokušaj ${n}/${SEARCH_TRIES}: ${lost}`);
     if (n < SEARCH_TRIES) await page.waitForTimeout(n * 2000);
   }
@@ -267,13 +274,24 @@ async function downloadRow(page: Page, rows: Locator, row: DmsRow, nameCol: numb
   return buf;
 }
 
+/** Raspored polja i tabela na stranici, za nalaženje uzroka greške (bez vrednosti lozinke) */
+const pageLayout = (page: Page) => page.evaluate(() => {
+  const box = (e: Element) => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.width, r.height].map(Math.round).join(','); };
+  return [
+    'Adresa: ' + location.pathname + ', prozor ' + window.innerWidth + 'x' + window.innerHeight,
+    ...[...document.querySelectorAll('table')].map((t, i) => `tabela ${i} [${box(t)}] ${(t.querySelector('thead')?.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 150)}`),
+    ...[...document.querySelectorAll('input')].map((e, i) => `polje ${i} [${box(e)}] type=${e.type} id=${e.id} class=${e.className} placeholder=${e.placeholder} uTabeli=${!!e.closest('table')} zaključano=${e.disabled || e.readOnly} vrednost=${e.type === 'password' ? '***' : e.value.slice(0, 40)}`)
+  ].join('\n');
+});
+
 /**
  * Preuzima račun za zadati mesec (podrazumevano sledeći koji fali). Vraća null ako ga u DMS-u još nema.
  * debugDir: ako je zadat, tamo se čuvaju snimci ekrana kad nešto pođe naopako.
  */
 export async function fetchFromDms(opts: { target?: { year: number; month: number }; visible?: boolean; log?: Log; debugDir?: string } = {}): Promise<DmsInvoice | null> {
   if (!dmsConfigured()) throw new DmsError('DMS nalog nije podešen (DMS_USER / DMS_PASS u .env).');
-  const log = opts.log || (() => {});
+  const lines: string[] = [];
+  const log: Log = l => { lines.push(`${new Date().toISOString()} ${l}`); opts.log?.(l); };
   const target = opts.target || nextMissingMonth();
   log(`Traži se račun za ${ml(target.year, target.month)}`);
   const browser = await launch(!!opts.visible);
@@ -311,6 +329,8 @@ export async function fetchFromDms(opts: { target?: { year: number; month: numbe
     if (opts.debugDir) {
       fs.mkdirSync(opts.debugDir, { recursive: true });
       await page.screenshot({ path: path.join(opts.debugDir, 'greska.png'), fullPage: true }).catch(() => {});
+      const layout = await pageLayout(page).catch(e => 'raspored nije pročitan: ' + (e as Error).message);
+      try { fs.writeFileSync(path.join(opts.debugDir, 'greska.txt'), [...lines, 'GREŠKA: ' + (err as Error).message, '', layout].join('\n')); } catch { /* zapis nije obavezan */ }
     }
     throw err instanceof DmsError ? err : new DmsError((err as Error).message.split('\n')[0]);
   } finally {
