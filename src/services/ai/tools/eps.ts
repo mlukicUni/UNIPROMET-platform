@@ -381,7 +381,7 @@ tools.push({
   anyOf: MACHINES, label: 'Čitam spisak mašina',
   def: {
     name: 'scada_masine',
-    description: 'Mašine sa SCADA brojilima (PowerStudio): naziv, pogon, linija, EPS brojilo i merno mesto kome pripadaju, da li je raspored potvrđen, napomena, prvi i poslednji zapis. Zapisi su na 15 minuta.',
+    description: 'Mašine sa SCADA brojilima (PowerStudio): naziv, pogon, linija, radni centar u NAV-u (RC šifra i naziv), EPS brojilo i merno mesto kome pripadaju, poznat kvar brojila, da li je raspored potvrđen, napomena, prvi i poslednji zapis. Zapisi su na 15 minuta.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -397,8 +397,8 @@ tools.push({
     const meter = resolveMeter(input.mesto), ws = words(input.tekst);
     const siteOf = (m: string | null) => (m ? (getDb().prepare('SELECT s.name FROM eps_meters em JOIN eps_sites s ON s.site_no = em.site_no WHERE em.meter_no = ? ORDER BY em.valid_to IS NULL DESC LIMIT 1').get(m) as { name: string } | undefined)?.name ?? null : null);
     const range = new Map((getDb().prepare('SELECT device, MIN(ts) AS a, MAX(ts) AS b FROM scada_records GROUP BY device').all() as { device: string; a: number; b: number }[]).map(x => [x.device, x]));
-    const masine = listDevices().filter(d => (input.i_neaktivne || d.active) && (!meter || d.meter_no === meter) && (!ws.length || hasWords(`${d.label} ${d.name} ${d.plant} ${d.line}`, ws))).map(d => ({
-      masina: d.label, pogon: d.plant, linija: d.line || null, brojilo: d.meter_no, merno_mesto: siteOf(d.meter_no), raspored_nepotvrdjen: !!d.unconfirmed,
+    const masine = listDevices().filter(d => (input.i_neaktivne || d.active) && (!meter || d.meter_no === meter) && (!ws.length || hasWords(`${d.label} ${d.name} ${d.plant} ${d.line} ${d.work_center} ${d.work_center_name}`, ws))).map(d => ({
+      masina: d.label, pogon: d.plant, linija: d.line || null, radni_centar: d.work_center || null, naziv_radnog_centra: d.work_center_name || null, radni_centar_nepotvrdjen: !!d.wc_unconfirmed, brojilo_salje_i_kad_masina_stoji: !!d.continuous, kvar_brojila: d.fault || null, brojilo: d.meter_no, merno_mesto: siteOf(d.meter_no), raspored_nepotvrdjen: !!d.unconfirmed,
       aktivna: !!d.active, u_scada_spisku: !!d.in_source, napomena: d.note || null, prvi_zapis: localTime(range.get(d.name)?.a), poslednji_zapis: localTime(range.get(d.name)?.b)
     }));
     return { masine, ukupno: masine.length };
@@ -410,7 +410,7 @@ tools.push({
   anyOf: MACHINES, label: 'Računam potrošnju mašina',
   def: {
     name: 'scada_potrosnja',
-    description: 'Potrošnja mašina iz SCADA zapisa (15 min) za period (najviše 400 dana; bez perioda poslednjih 30 dana). prikaz: masine (po mašini: kWh, udeo, sati rada, prosečna snaga u radu, vršna snaga i kada, cos φ, potrošnja noću 22-06 i vikendom, kWh tokom prekida zapisa), po_danu (kWh po danu; kolona po mašini ako je izabrano do 10 mašina), po_satu (prosečni kWh po satu radnim danom i vikendom), po_pogonu, brojila (zbirna istovremena snaga mašina po brojilu prema odobrenoj, glavne mašine u vrhu). Vraća i nalaze i status podataka.',
+    description: 'Potrošnja mašina iz SCADA zapisa (15 min) za period (najviše 400 dana; bez perioda poslednjih 30 dana). prikaz: masine (po mašini: kWh, udeo, sati rada, prosečna snaga u radu, vršna snaga i kada, cos φ, potrošnja noću 22-06 i vikendom, kWh tokom prekida zapisa), po_danu (kWh po danu; kolona po mašini ako je izabrano do 10 mašina), po_satu (prosečni kWh po satu radnim danom i vikendom), po_pogonu, brojila (zbirna istovremena snaga mašina po brojilu prema odobrenoj, glavne mašine u vrhu). Vraća i nalaze i status podataka. Mašina koju mere dva brojila (linija) ima zbir u „linije“; njeni delovi su i u „masine“, pa se ta dva spiska ne sabiraju. bez_zapisa: kvar = potrošnja nedostaje, ne znači da mašina nije radila.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -460,11 +460,15 @@ tools.push({
       return { brojila, ...common, napomena: 'Vršna snaga je zbir prosečnih snaga mašina u istoj četvrt sata; ostali potrošači na brojilu nisu uračunati.' };
     }
     const masine = devs.map(d => ({
-      masina: d.label, pogon: d.plant, linija: d.line || null, brojilo: d.meter, kwh: r(d.kwh), udeo: total ? r(d.kwh / total, 3) : null, sati_rada: r(d.runHours, 1), prosecna_snaga_u_radu_kw: r(d.avgRunKw, 1),
+      masina: d.label, pogon: d.plant, linija: d.line || null, radni_centar: d.workCenter || null, brojilo: d.meter, bez_zapisa: d.silence, kwh: r(d.kwh), udeo: total ? r(d.kwh / total, 3) : null, sati_rada: r(d.runHours, 1), prosecna_snaga_u_radu_kw: r(d.avgRunKw, 1),
       vrsna_snaga_kw: r(d.peakKw, 1), vrsna_u: localTime(d.peakAt), cos_fi: r(d.cos, 3), kwh_noc_vikend: r(d.offKwh), udeo_noc_vikend: r(d.offShare, 3), kwh_tokom_prekida_u_zbiru: r(d.lateKwh, 1), kwh_prekid_preko_granice_nije_u_zbiru: r(d.gapKwh, 1),
       dana_sa_podacima: d.daysWithData, raspored_nepotvrdjen: d.unconfirmed, poslednji_zapis: localTime(d.lastTs)
     }));
-    return { masine, ...common };
+    const linije = (u.lines || []).filter((l: any) => l.parts.every((n: string) => devs.some(d => d.name === n))).map((l: any) => ({
+      linija: l.label, delovi: l.parts.map((n: string) => devs.find(d => d.name === n).label).join(' + '), radni_centar: l.workCenter || null, kwh: r(l.kwh), udeo: total ? r(l.kwh / total, 3) : null,
+      sati_rada: r(l.runHours, 1), prosecna_snaga_u_radu_kw: r(l.avgRunKw, 1), vrsna_snaga_kw: r(l.peakKw, 1), vrsna_u: localTime(l.peakAt), cos_fi: r(l.cos, 3), kwh_noc_vikend: r(l.offKwh)
+    }));
+    return { masine, ...(linije.length ? { linije } : {}), ...common };
   }
 });
 
@@ -512,16 +516,16 @@ tools.push({
   anyOf: ['eps.masine_uzivo'], label: 'Čitam mašine uživo',
   def: {
     name: 'scada_uzivo',
-    description: 'Trenutno stanje mašina iz SCADA (uživo): radi, miruje, ne javlja, zastarelo ili nepoznato; trenutna snaga kW, faktor snage, vreme očitavanja, najveća snaga u poslednjih 30 dana i potrošnja danas. Koristi samo za pitanja o tome šta sada radi.',
+    description: 'Trenutno stanje mašina iz SCADA (uživo): radi, miruje, ugašena ili bez veze, ne javlja (kvar brojila ili veze), zastarelo ili nepoznato; trenutna snaga kW, faktor snage, vreme očitavanja, najveća snaga u poslednjih 30 dana i potrošnja danas. Koristi samo za pitanja o tome šta sada radi.',
     inputSchema: { type: 'object', properties: { mesto: { type: 'string', description: 'Merno mesto ili brojilo' }, masina: { type: 'string', description: 'Reči iz naziva mašine' } }, additionalProperties: false }
   },
   async run(input) {
     initScadaDb();
     const meter = resolveMeter(input.mesto), ws = words(input.masina);
     const l: any = await machinesLive();
-    const STATES: Record<string, string> = { radi: 'radi', miruje: 'miruje', ne_javlja: 'ne javlja', zastarelo: 'očitavanje starije od 10 min', nepoznato: 'nepoznato' };
+    const STATES: Record<string, string> = { radi: 'radi', miruje: 'miruje', ugasena: 'ugašena ili bez veze', ne_javlja: 'ne javlja', zastarelo: 'očitavanje starije od 10 min', nepoznato: 'nepoznato' };
     const masine = l.devices.filter((d: any) => (!meter || d.meter === meter) && (!ws.length || hasWords(`${d.label} ${d.name} ${d.plant}`, ws))).map((d: any) => ({
-      masina: d.label, pogon: d.plant, brojilo: d.meter, stanje: STATES[d.state] || d.state, snaga_kw: r(d.kw, 1), faktor_snage: r(d.pf, 3), ocitano_u: localTime(d.readAt), max_30_dana_kw: r(d.max30, 1), danas_kwh: r(d.todayKwh, 1)
+      masina: d.label, pogon: d.plant, brojilo: d.meter, stanje: STATES[d.state] || d.state, kvar_brojila: d.state === 'ne_javlja' ? d.fault || null : null, snaga_kw: r(d.kw, 1), faktor_snage: r(d.pf, 3), ocitano_u: localTime(d.readAt), max_30_dana_kw: r(d.max30, 1), danas_kwh: r(d.todayKwh, 1)
     }));
     return { masine, vreme: l.at ? localTime(Math.floor(l.at / 1000)) : null, ...(l.error ? { greska: `Veza sa SCADA trenutno ne radi (${l.error}). Stanje je nepoznato; potrošnja danas je iz poslednjih zapisa.` } : {}) };
   }

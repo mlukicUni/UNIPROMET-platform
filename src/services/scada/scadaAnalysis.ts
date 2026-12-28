@@ -1,5 +1,5 @@
 import { getDb } from '../../db/sqlite';
-import { initScadaDb, listDevices, localParts, ScadaDevice } from '../../db/scadaDb';
+import { initScadaDb, listDevices, localDayStart, localParts, ScadaDevice } from '../../db/scadaDb';
 import { initEpsDb } from '../../db/epsDb';
 import { fromScadaTime } from './scadaClient';
 import { liveValues, syncStatus } from './scadaSync';
@@ -38,7 +38,25 @@ function meterInfo(): Map<string, { meter: string; site: string | null; name: st
   return out;
 }
 
-const devMeta = (d: ScadaDevice) => ({ name: d.name, label: d.label, plant: d.plant, line: d.line, meter: d.meter_no, unconfirmed: !!d.unconfirmed, note: d.note, inSource: !!d.in_source });
+const devMeta = (d: ScadaDevice) => ({ name: d.name, label: d.label, plant: d.plant, line: d.line, meter: d.meter_no, unconfirmed: !!d.unconfirmed, note: d.note, inSource: !!d.in_source, workCenter: d.work_center, workCenterName: d.work_center_name, workCenterUnconfirmed: !!d.wc_unconfirmed, continuous: !!d.continuous, fault: d.fault });
+
+/* ---------- Brojila bez zapisa ---------- */
+/**
+ * kvar   = poznat kvar brojila, potrošnja nedostaje
+ * prekid = brojilo koje inače šalje i kad mašina stoji je stalo
+ * dugo   = brojilo koje se gasi sa mašinom nema zapise duže od 7 dana
+ */
+export type Silence = 'kvar' | 'prekid' | 'dugo' | null;
+const SILENT_CONTINUOUS_H = 3, SILENT_SWITCHED_H = 7 * 24, SILENT_FAULT_H = 72;
+/** ref: do kog trenutka se zapisi uopšte očekuju (kraj perioda ili poslednji zapis bilo koje mašine) */
+function silence(d: ScadaDevice, lastTs: number | null, ref: number): Silence {
+  const hours = lastTs === null ? Infinity : (ref - lastTs) / 3600;
+  if (d.fault && hours > SILENT_FAULT_H) return 'kvar';
+  if (d.continuous) return hours > SILENT_CONTINUOUS_H ? 'prekid' : null;
+  return hours > SILENT_SWITCHED_H ? 'dugo' : null;
+}
+/** Kraj lokalnog dana ili poslednji zapis u bazi, šta je ranije */
+const dataEnd = (day: string, newest: number) => Math.min(newest, localDayStart(new Date(Date.parse(day + 'T12:00:00Z') + 86400000).toISOString().slice(0, 10)));
 
 interface Rec { device: string; ts: number; day: string; slot: number; ae: number | null; aeb: number | null; aee: number | null; api: number | null; mdi: number | null; ie: number | null; ce: number | null }
 
@@ -99,6 +117,7 @@ export function machineUsage(q: { from?: string; to?: string; meter?: string }) 
   const recs = getDb().prepare(`SELECT device, ts, day, slot, ae, aeb, aee, api, mdi, ie, ce FROM scada_records
                                 WHERE day BETWEEN ? AND ? AND device IN (${devices.map(() => '?').join(',')}) ORDER BY device, ts`).all(from, to, ...devices.map(d => d.name)) as Rec[];
   const lastSeen = new Map((getDb().prepare('SELECT device, MAX(ts) AS t FROM scada_records GROUP BY device').all() as { device: string; t: number }[]).map(r => [r.device, r.t]));
+  const ref = dataEnd(to, Math.max(0, ...lastSeen.values()));
   const dayIndex = new Map(days.map((d, i) => [d, i]));
   const workDays = days.filter(d => !isWeekend(d)).length, weekendDays = days.length - workDays;
   // Proseci se dele samo vremenom za koje zapisi postoje (današnji dan i prvi dan uvoza nisu celi)
@@ -116,7 +135,14 @@ export function machineUsage(q: { from?: string; to?: string; meter?: string }) 
   // Istovremena snaga po brojilu: zbir prosečnih snaga mašina u istoj četvrt sata
   const meterSlots = new Map<string, Map<number, { kw: number; parts: [string, number][] }>>();
 
+  // Linija: više brojila koja mere istu mašinu; sabiraju se u jedan red
+  const lineCount = new Map<string, number>();
+  for (const d of devices) if (d.line) lineCount.set(d.line, (lineCount.get(d.line) || 0) + 1);
+  const lineSlots = new Map<string, Map<number, { kw: number; ae: number; run: boolean }>>();
+
   const rows = devices.map(d => {
+    const slots = (lineCount.get(d.line) || 0) > 1 ? lineSlots.get(d.line) || lineSlots.set(d.line, new Map()).get(d.line)! : null;
+    let outages = 0, outageHours = 0;
     const list = byDevice.get(d.name) || [];
     for (const r of list) { r.api = saneKw(r.api); r.mdi = saneKw(r.mdi); if (lateKeys.has(`${r.device}|${r.ts}`)) { r.ae = null; r.ie = null; r.ce = null; } }
     const maxApi = Math.max(0, ...list.map(r => r.api || 0));
@@ -126,6 +152,8 @@ export function machineUsage(q: { from?: string; to?: string; meter?: string }) 
     const hourWork = Array(24).fill(0), hourWeekend = Array(24).fill(0);
     for (let i = 0; i < list.length; i++) {
       const r = list[i], ae = r.ae || 0;
+      if (d.continuous && i && r.ts - list[i - 1].ts > SILENT_CONTINUOUS_H * 3600) { outages++; outageHours += (r.ts - list[i - 1].ts) / 3600 - 0.25; }
+      if (slots) { const s = slots.get(r.ts) || { kw: 0, ae: 0, run: false }; s.kw += r.api || 0; s.ae += ae; s.run = s.run || (r.api || 0) >= runAt; slots.set(r.ts, s); }
       kwh += ae; ie += r.ie || 0; ce += r.ce || 0; if (r.ae !== null) apiKwh += (r.api || 0) / 4; seenDays.add(r.day);
       byDay[dayIndex.get(r.day)!] += ae;
       (isWeekend(r.day) ? hourWeekend : hourWork)[Math.floor(r.slot / 4)] += ae;
@@ -146,13 +174,30 @@ export function machineUsage(q: { from?: string; to?: string; meter?: string }) 
       ...devMeta(d), kwh: timedKwh + lateKwh, lateKwh, share: 0, records: list.length, daysWithData: seenDays.size,
       runHours: runSlots / 4, avgRunKw: runSlots ? runKwh / (runSlots / 4) : null, peakKw: peak || null, peakAt: peakTs,
       cos: kwh > 0 ? kwh / Math.hypot(kwh, ie + ce) : null, ie, ce, capacitive: ce > ie, powerMismatch: timedKwh >= 50 && Math.abs(apiKwh - timedKwh) > timedKwh * 0.2, apiKwh,
-      offKwh, offShare: timedKwh ? offKwh / timedKwh : 0, gaps, gapKwh, lastTs: lastSeen.get(d.name) ?? null,
+      offKwh, offShare: timedKwh ? offKwh / timedKwh : 0, gaps, gapKwh, lastTs: lastSeen.get(d.name) ?? null, silence: silence(d, lastSeen.get(d.name) ?? null, ref), outages, outageHours,
       byDay, hours: { work: hourWork.map((v, h) => (seen.work[h] ? v / seen.work[h] : 0)), weekend: hourWeekend.map((v, h) => (seen.weekend[h] ? v / seen.weekend[h] : 0)) }
     };
   });
   const total = rows.reduce((a, r) => a + r.kwh, 0);
   rows.forEach(r => { r.share = total ? r.kwh / total : 0; });
   rows.sort((a, b) => b.kwh - a.kwh);
+
+  // Zbir po liniji. Sati rada: bar jedan deo linije radi; najveća snaga: najveći zbir delova u istoj četvrt sata.
+  const lines = [...lineSlots.entries()].map(([line, slots]) => {
+    const parts = rows.filter(r => r.line === line), sum = (f: (r: typeof parts[number]) => number) => parts.reduce((a, r) => a + f(r), 0);
+    let runSlots = 0, runKwh = 0, peak = 0, peakAt: number | null = null;
+    for (const [ts, s] of slots) { if (s.run) { runSlots++; runKwh += s.ae; } if (s.kw > peak) { peak = s.kw; peakAt = ts; } }
+    const kwh = sum(r => r.kwh), lateKwh = sum(r => r.lateKwh), timed = kwh - lateKwh, ie = sum(r => r.ie), ce = sum(r => r.ce), offKwh = sum(r => r.offKwh);
+    const same = <T>(f: (r: typeof parts[number]) => T) => (parts.every(r => f(r) === f(parts[0])) ? f(parts[0]) : null);
+    return {
+      line, label: line, parts: parts.map(r => r.name), plant: same(r => r.plant) || '', meter: same(r => r.meter), kwh, share: total ? kwh / total : 0, lateKwh, gapKwh: sum(r => r.gapKwh),
+      runHours: runSlots / 4, avgRunKw: runSlots ? runKwh / (runSlots / 4) : null, peakKw: peak || null, peakAt, cos: timed > 0 ? timed / Math.hypot(timed, ie + ce) : null, capacitive: ce > ie,
+      offKwh, offShare: timed ? offKwh / timed : 0, lastTs: Math.max(0, ...parts.map(r => r.lastTs || 0)) || null, silence: parts.map(r => r.silence).find(Boolean) ?? null,
+      workCenter: same(r => r.workCenter) || '', workCenterName: same(r => r.workCenterName) || '', workCenterUnconfirmed: parts.some(r => r.workCenterUnconfirmed), unconfirmed: parts.some(r => r.unconfirmed),
+      byDay: days.map((_, i) => sum(r => r.byDay[i]))
+    };
+  });
+  const top = [...rows.filter(r => !lineSlots.has(r.line)), ...lines].sort((a, b) => b.kwh - a.kwh)[0];
 
   const meterRows = [...meterSlots.entries()].map(([meter, slots]) => {
     const info = meters.get(meter);
@@ -174,13 +219,17 @@ export function machineUsage(q: { from?: string; to?: string; meter?: string }) 
   const findings: { level: 'bad' | 'warn' | 'info'; icon: string; title: string; text: string }[] = [];
   const fmt = (v: number, d = 0) => v.toLocaleString('de-DE', { maximumFractionDigits: d, minimumFractionDigits: d });
   const localDate = (ts: number) => new Date(ts * 1000).toLocaleString('sr-Latn-RS', { timeZone: 'Europe/Belgrade', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
-  if (rows[0]?.kwh) findings.push({ level: 'info', icon: 'trophy', title: `Najviše troši: ${rows[0].label}`, text: `${fmt(rows[0].kwh)} kWh, ${fmt(rows[0].share * 100)} % potrošnje svih mašina u periodu.` });
+  if (top?.kwh) findings.push({ level: 'info', icon: 'trophy', title: `Najviše troši: ${top.label}`, text: `${fmt(top.kwh)} kWh, ${fmt(top.share * 100)} % potrošnje svih mašina u periodu.` });
   const off = rows.filter(r => r.kwh >= 50 && r.offShare >= 0.25).sort((a, b) => b.offKwh - a.offKwh);
   if (off.length) findings.push({ level: 'warn', icon: 'moon', title: 'Potrošnja noću i vikendom', text: off.slice(0, 4).map(r => `${r.label} ${fmt(r.offShare * 100)} % (${fmt(r.offKwh)} kWh)`).join(', ') + '. Proverite da li mašine rade u smenama ili ostaju uključene.' });
   const lowCos = rows.filter(r => r.kwh >= 100 && r.cos !== null && r.cos < 0.9 && !r.capacitive).sort((a, b) => (a.cos || 0) - (b.cos || 0));
   if (lowCos.length) findings.push({ level: 'warn', icon: 'activity', title: 'Nizak faktor snage', text: lowCos.slice(0, 4).map(r => `${r.label} ${fmt(r.cos!, 2)}`).join(', ') + '. Mašine sa niskim faktorom snage povećavaju reaktivnu energiju brojila.' });
-  const stale = rows.filter(r => r.lastTs && Date.now() / 1000 - r.lastTs > 3 * 86400);
-  if (stale.length) findings.push({ level: 'warn', icon: 'circle-off', title: 'Brojila bez zapisa duže od 3 dana', text: stale.map(r => `${r.label} (poslednji ${localDate(r.lastTs!)})`).join(', ') + '. Mašina ne radi ili brojilo ne javlja.' });
+  const silent = (s: Silence) => rows.filter(r => r.silence === s), since = (r: typeof rows[number]) => `${r.label} (${r.lastTs ? `poslednji zapis ${localDate(r.lastTs)}` : 'nema zapisa'})`;
+  if (silent('kvar').length) findings.push({ level: 'bad', icon: 'unplug', title: 'Potrošnja nedostaje: kvar brojila', text: silent('kvar').map(r => `${since(r)}: ${r.fault}`).join('. ') + '. Potrošnja od tada nije u zbiru, pa nula ne znači da mašina nije radila.' });
+  if (silent('prekid').length) findings.push({ level: 'warn', icon: 'unplug', title: 'Brojilo je prestalo da šalje zapise', text: silent('prekid').map(since).join(', ') + '. Ova brojila inače šalju zapise i kad mašina stoji, pa treba proveriti brojilo ili vezu.' });
+  const broken = rows.filter(r => r.outages);
+  if (broken.length) findings.push({ level: 'warn', icon: 'unlink', title: 'Brojilo povremeno gubi vezu', text: broken.map(r => `${r.label}: ${r.outages === 1 ? 'jedan prekid' : `prekida: ${r.outages}`}, ukupno ${fmt(r.outageHours)} h`).join(', ') + '. Ova brojila inače šalju zapise bez prestanka. Računaju se prekidi duži od 3 h.' });
+  if (silent('dugo').length) findings.push({ level: 'info', icon: 'circle-off', title: 'Bez zapisa duže od 7 dana', text: silent('dugo').map(since).join(', ') + '. Ova brojila se verovatno gase sa mašinom, pa mašina najverovatnije nije radila.' });
   const labels = new Map(devices.map(d => [d.name, d.label]));
   const lateRows = late.filter(l => labels.has(l.device) && l.kwh >= 1).sort((a, b) => b.kwh - a.kwh).map(l => ({ label: labels.get(l.device)!, kwh: l.kwh, from: l.from, to: l.ts, inside: l.inside }));
   const lateText = (list: typeof lateRows) => list.slice(0, 6).map(l => `${l.label} ${fmt(l.kwh)} kWh (${localDate(l.from)} – ${localDate(l.to)})`).join(', ') + (list.length > 6 ? ` i još ${list.length - 6}` : '');
@@ -196,7 +245,7 @@ export function machineUsage(q: { from?: string; to?: string; meter?: string }) 
   return {
     from, to, days, options, status, empty: false,
     totals: { kwh: total, perDay: coveredDays ? total / coveredDays : 0, coveredDays, timedKwh: rows.reduce((a, r) => a + r.kwh - r.lateKwh, 0), offKwh: rows.reduce((a, r) => a + r.offKwh, 0), gapKwh: rows.reduce((a, r) => a + r.gapKwh, 0), lateKwh: rows.reduce((a, r) => a + r.lateKwh, 0), workDays, weekendDays },
-    devices: rows, meters: meterRows, findings
+    devices: rows, lines, meters: meterRows, findings
   };
 }
 
@@ -211,6 +260,8 @@ export function machinesVsInvoices() {
   const devices = listDevices().filter(d => d.active && d.meter_no);
   const range = status.data;
   if (!range.first || !devices.length) return { status, months: [] };
+  const lastSeen = new Map((db.prepare('SELECT device, MAX(ts) AS t FROM scada_records GROUP BY device').all() as { device: string; t: number }[]).map(r => [r.device, r.t]));
+  const newest = Math.max(0, ...lastSeen.values());
   const invoices = db.prepare('SELECT id, year, month, period_from, period_to, stopa_akcize FROM eps_invoices WHERE period_to >= ? ORDER BY year, month').all(range.first) as
     { id: number; year: number; month: number; period_from: string; period_to: string; stopa_akcize: number }[];
   const months = invoices.map(inv => {
@@ -232,13 +283,14 @@ export function machinesVsInvoices() {
       // Zapisi koji nose energiju celog prekida: vade se iz zbira, a vraćaju samo ako je prekid ceo u obračunu
       const lateRaw = late.filter(l => l.toDay <= inv.period_to && l.toDay >= inv.period_from).map(l => ({ device: l.device, ...(db.prepare('SELECT ae, ie FROM scada_records WHERE device = ? AND ts = ?').get(l.device, l.ts) as { ae: number | null; ie: number | null }) }));
       const raw = (name: string, k: 'ae' | 'ie') => lateRaw.filter(x => x.device === name).reduce((a, x) => a + (x[k] || 0), 0);
-      const machines = list.map(d => { const s = sums.find(x => x.device === d.name); const own = late.filter(l => l.device === d.name); const kwh = Math.max(0, (s?.kwh || 0) - raw(d.name, 'ae')) + own.filter(l => l.inside).reduce((a, l) => a + l.kwh, 0); return { name: d.name, label: d.label, unconfirmed: !!d.unconfirmed, kwh, cost: price !== null ? kwh * price : null }; })
+      const machines = list.map(d => { const s = sums.find(x => x.device === d.name); const own = late.filter(l => l.device === d.name); const kwh = Math.max(0, (s?.kwh || 0) - raw(d.name, 'ae')) + own.filter(l => l.inside).reduce((a, l) => a + l.kwh, 0); return { name: d.name, label: d.label, line: d.line, unconfirmed: !!d.unconfirmed, kwh, cost: price !== null ? kwh * price : null }; })
         .sort((a, b) => b.kwh - a.kwh);
+      const missing = list.map(d => ({ d, last: lastSeen.get(d.name) ?? null })).filter(x => silence(x.d, x.last, dataEnd(inv.period_to, newest)) === 'kvar').map(x => ({ label: x.d.label, lastTs: x.last }));
       const machinesKwh = machines.reduce((a, x) => a + x.kwh, 0);
       return {
         meter: m.meter, site: m.site, name: m.name, invoiceKwh: bill.kwh, machinesKwh, otherKwh: bill.kwh - machinesKwh, price,
         invoiceNet: bill.net / 100, approvedKw: bill.approved_kw, achievedKw: bill.achieved_kw, machinesPeakKw: peak?.kw ?? null, machinesPeakAt: peak?.ts ?? null,
-        invoiceKvarh: bill.kvarh, invoiceKvarhExcess: bill.kvarh_excess, machinesIe: sums.reduce((a, x) => a + Math.max(0, (x.ie || 0) - raw(x.device, 'ie')), 0), machines,
+        invoiceKvarh: bill.kvarh, invoiceKvarhExcess: bill.kvarh_excess, machinesIe: sums.reduce((a, x) => a + Math.max(0, (x.ie || 0) - raw(x.device, 'ie')), 0), machines, missing,
         unplaced: late.filter(l => !l.inside && l.kwh >= 1 && list.some(d => d.name === l.device)).map(l => ({ label: list.find(d => d.name === l.device)!.label, kwh: l.kwh, from: l.from, to: l.ts }))
       };
     }).filter(Boolean);
@@ -256,6 +308,8 @@ export async function machinesLive() {
   const todayRows = getDb().prepare('SELECT device, ts, slot, api, ae FROM scada_records WHERE day = ?').all(today) as { device: string; ts: number; slot: number; api: number | null; ae: number | null }[];
   const lateToday = new Set(lateIn(today, today).map(l => `${l.device}|${l.ts}`));
   const maxRows = getDb().prepare('SELECT device, MAX(api) AS kw FROM scada_records WHERE ts >= ? AND api < 1000 GROUP BY device').all(Math.floor(Date.now() / 1000) - 30 * 86400) as { device: string; kw: number }[];
+  const lastSeen = new Map((getDb().prepare('SELECT device, MAX(ts) AS t FROM scada_records GROUP BY device').all() as { device: string; t: number }[]).map(r => [r.device, r.t]));
+  const newest = Math.max(0, ...lastSeen.values());
   let live: { at: number; values: Map<string, number> } | null = null, error: string | null = null;
   try { live = await liveValues(); } catch (err) { error = (err as Error).message; }
   const v = (d: string, k: string) => live?.values.get(`${d}.${k}`) ?? null;
@@ -264,7 +318,9 @@ export async function machinesLive() {
     const readTs = read !== null ? fromScadaTime(String(Math.round(read))) : null;
     const kw = saneKw(v(d.name, 'API')), max = maxRows.find(x => x.device === d.name)?.kw || null;
     const stale = live && readTs !== null && live.at / 1000 - readTs > 600;
-    const state = !live ? 'nepoznato' : status === null ? 'nepoznato' : status !== 1 ? 'ne_javlja' : stale ? 'zastarelo' : kw === null ? 'nepoznato' : kw >= Math.max(0.3, (max || 0) * 0.15) ? 'radi' : 'miruje';
+    // Brojilo koje se gasi sa mašinom nema vezu čim je mašina ugašena: to nije kvar
+    const maybeOff = !d.continuous && !d.fault && silence(d, lastSeen.get(d.name) ?? null, newest) === null;
+    const state = !live ? 'nepoznato' : status === null ? 'nepoznato' : status !== 1 ? (maybeOff ? 'ugasena' : 'ne_javlja') : stale ? 'zastarelo' : kw === null ? 'nepoznato' : kw >= Math.max(0.3, (max || 0) * 0.15) ? 'radi' : 'miruje';
     const spark = Array(96).fill(null) as (number | null)[];
     let todayKwh = 0;
     for (const r of todayRows) if (r.device === d.name) { spark[r.slot] = saneKw(r.api); if (!lateToday.has(`${r.device}|${r.ts}`)) todayKwh += r.ae || 0; }

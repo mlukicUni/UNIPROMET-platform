@@ -35,6 +35,31 @@ const START_DEVICES: { name: string; label: string; plant: string; line?: string
   { name: 'Pogon8-Bugarska', label: 'Bugarska', plant: 'Pogon 8', meter: '60007209' }
 ];
 
+/**
+ * Radni centri iz NAV-a i ponašanje brojila, iz odgovora kolega od 28.12.2026. Upisuje se jednom, kad se kolone dodaju; posle se menja na ekranu.
+ * continuous: brojilo šalje zapise i kad mašina stoji (viđeno u zapisima 23.7–23.12.2026); ostala se verovatno gase sa mašinom.
+ */
+const WORK_CENTERS: Record<string, { rc: string; name: string; unconfirmed?: boolean; continuous?: boolean; fault?: string }> = {
+  'Laser-1': { rc: 'RC10156', name: 'Fiber laser ERMAKSAN', continuous: true },
+  'Laser-2': { rc: 'RC10337', name: 'Fiber laser ERMAKSAN 2', continuous: true },
+  'Laser-Penta': { rc: 'RC10310', name: 'Laser 3 Cutlite Penta', continuous: true },
+  'Laser-Presa1': { rc: 'RC10313', name: 'Apkant presa TORO PRO 4100-300 L', unconfirmed: true },
+  'Laser-Presa2': { rc: 'RC10314', name: 'Apkant presa TORO PRO 4100-300 D', unconfirmed: true },
+  'Pogon1-Pakerica': { rc: 'RC10002', name: 'Linija za profilisanje 1' },
+  'Pogon1-Profilirka 1': { rc: 'RC10002', name: 'Linija za profilisanje 1' },
+  'Pogon1-Profilirka 2': { rc: 'RC10003', name: 'Linija za profilisanje 2' },
+  'Pogon1-Profilirka 3': { rc: 'RC10061', name: 'Linija za vinogradarski stubić', continuous: true },
+  'Pogon1-Sliter': { rc: 'RC10001', name: 'Linija za uzdužno sečenje' },
+  'Pogon2-LTP': { rc: 'RC10107', name: 'Linija za teške profile' },
+  'Pogon2-Abkant 3m': { rc: 'RC10065', name: 'Apkant presa 400t 3100', unconfirmed: true, continuous: true },
+  'Pogon2-Pojas': { rc: 'RC10005', name: 'Linija za Traku za JDO' },
+  'Pogon5-Farbara': { rc: 'RC10204', name: 'Linija za plastificiranje' },
+  'Pogon5-Gasparini': { rc: 'RC10188', name: 'Linija za proizvodnju panela GASPARINI', fault: 'SCADA nema vezu sa brojilom od početka novembra 2026, a mašina je radila; kolege proveravaju' },
+  'Pogon5-Trovalni': { rc: 'RC10181', name: 'Linija za trovalni štitnik' },
+  'Pogon5-LKP': { rc: 'RC10202', name: 'Linija za kasetni profil', fault: 'SCADA nema vezu sa brojilom od početka novembra 2026, a mašina radi skoro svaki dan; kolege proveravaju' },
+  'Pogon8-Bugarska': { rc: 'RC10346', name: 'Linija za C i U profile' }
+};
+
 /** Varijable koje se čuvaju (Conf_* i DO* se nikad ne čitaju: upisive su) */
 export const RECORD_VARS = ['AE', 'AEB', 'AEE', 'API', 'MDI', 'IE', 'CE', 'VAE', 'PFI'] as const;
 
@@ -72,17 +97,36 @@ export function initScadaDb(): void {
     const ins = db.prepare('INSERT INTO scada_devices (name, label, plant, line, meter_no, unconfirmed, note, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)');
     db.transaction(() => { for (const d of START_DEVICES) ins.run(d.name, d.label, d.plant, d.line || '', d.meter, d.unconfirmed ? 1 : 0, d.note || '', now); })();
   }
+  if (!(db.pragma('table_info(scada_devices)') as { name: string }[]).some(c => c.name === 'work_center')) {
+    db.transaction(() => {
+      db.exec(`
+        ALTER TABLE scada_devices ADD COLUMN work_center TEXT NOT NULL DEFAULT '';        -- šifra radnog centra u NAV-u (npr. RC10002)
+        ALTER TABLE scada_devices ADD COLUMN work_center_name TEXT NOT NULL DEFAULT '';
+        ALTER TABLE scada_devices ADD COLUMN wc_unconfirmed INTEGER NOT NULL DEFAULT 0;   -- šifra nije potvrđena
+        ALTER TABLE scada_devices ADD COLUMN continuous INTEGER NOT NULL DEFAULT 0;       -- brojilo šalje zapise i kad mašina stoji
+        ALTER TABLE scada_devices ADD COLUMN fault TEXT NOT NULL DEFAULT '';              -- poznat kvar brojila; prazno = nema`);
+      const set = db.prepare('UPDATE scada_devices SET work_center = ?, work_center_name = ?, wc_unconfirmed = ?, continuous = ?, fault = ? WHERE name = ?');
+      for (const [name, w] of Object.entries(WORK_CENTERS)) set.run(w.rc, w.name, w.unconfirmed ? 1 : 0, w.continuous ? 1 : 0, w.fault || '', name);
+      // Samo ono što niko nije ručno menjao
+      db.prepare("UPDATE scada_devices SET line = 'Linija za profilisanje 1' WHERE line = 'Linija Profilirka 1'").run();
+      db.prepare("UPDATE scada_devices SET unconfirmed = 0, note = 'Linija kutijastog profila; potvrdile kolege 28.12.2026.' WHERE name = 'Pogon5-LKP' AND updated_at IS NULL").run();
+      const press = db.prepare('UPDATE scada_devices SET note = ? WHERE name = ? AND updated_at IS NULL');
+      press.run('Verovatno apkant presa TORO PRO 4100-300 L; kolege proveravaju da nije ukršteno sa Abkantom 3m/4m', 'Laser-Presa1');
+      press.run('Verovatno apkant presa TORO PRO 4100-300 D; kolege proveravaju da nije ukršteno sa Abkantom 3m/4m', 'Laser-Presa2');
+    })();
+  }
   ready = true;
 }
 
 export interface ScadaDevice {
   name: string; label: string; plant: string; line: string; meter_no: string | null; unconfirmed: number; active: number; note: string; in_source: number;
+  work_center: string; work_center_name: string; wc_unconfirmed: number; continuous: number; fault: string;
   updated_at: string | null; updated_by: string | null;
 }
 
 export function listDevices(): ScadaDevice[] {
   initScadaDb();
-  return getDb().prepare('SELECT name, label, plant, line, meter_no, unconfirmed, active, note, in_source, updated_at, updated_by FROM scada_devices ORDER BY plant, label').all() as ScadaDevice[];
+  return getDb().prepare('SELECT name, label, plant, line, meter_no, unconfirmed, active, note, in_source, work_center, work_center_name, wc_unconfirmed, continuous, fault, updated_at, updated_by FROM scada_devices ORDER BY plant, label').all() as ScadaDevice[];
 }
 
 /** Spisak iz PowerStudio-a: novi uređaji se dodaju (neraspoređeni), nestali se samo označe */
@@ -101,10 +145,11 @@ export function mergeSourceDevices(names: string[]): string[] {
   return added;
 }
 
-export function updateDevice(name: string, f: { label: string; plant: string; line: string; meter_no: string | null; unconfirmed: boolean; active: boolean; note: string }, by: string): void {
+export interface DeviceFields { label: string; plant: string; line: string; meter_no: string | null; unconfirmed: boolean; active: boolean; note: string; work_center: string; work_center_name: string; wc_unconfirmed: boolean; continuous: boolean; fault: string }
+export function updateDevice(name: string, f: DeviceFields, by: string): void {
   initScadaDb();
-  const r = getDb().prepare(`UPDATE scada_devices SET label = ?, plant = ?, line = ?, meter_no = ?, unconfirmed = ?, active = ?, note = ?, updated_at = ?, updated_by = ? WHERE name = ?`)
-    .run(f.label, f.plant, f.line, f.meter_no, f.unconfirmed ? 1 : 0, f.active ? 1 : 0, f.note, new Date().toISOString(), by, name);
+  const r = getDb().prepare(`UPDATE scada_devices SET label = ?, plant = ?, line = ?, meter_no = ?, unconfirmed = ?, active = ?, note = ?, work_center = ?, work_center_name = ?, wc_unconfirmed = ?, continuous = ?, fault = ?, updated_at = ?, updated_by = ? WHERE name = ?`)
+    .run(f.label, f.plant, f.line, f.meter_no, f.unconfirmed ? 1 : 0, f.active ? 1 : 0, f.note, f.work_center, f.work_center_name, f.wc_unconfirmed ? 1 : 0, f.continuous ? 1 : 0, f.fault, new Date().toISOString(), by, name);
   if (!r.changes) throw new Error('Uređaj ne postoji.');
 }
 

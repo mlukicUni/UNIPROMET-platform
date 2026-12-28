@@ -13,6 +13,13 @@ Verzija se vidi na platformi (bočna traka i Kontrolna tabla → informacije o s
 
 ## [Neobjavljeno]
 
+## [1.4.1] - 2026-12-28
+
+- **EPS POTROŠNJA, mašine: radni centri iz NAV-a.** Svaka mašina ima RC šifru i naziv (tabela „Mašine uporedo“, prozor „Raspored mašina“, Uni AI), uz oznaku kad šifra nije potvrđena.
+- **Zbir po liniji:** Profilirka 1 i Pakerica se prikazuju kao „Linija za profilisanje 1“, sa svojim satima rada i najvećom snagom; klikom se vide delovi. Važi i za „Mašine i računi“.
+- **Jasnija upozorenja za brojila:** poznat kvar (potrošnja nedostaje), brojilo koje inače stalno šalje a stalo je (posle 3 h) i mašina bez zapisa (posle 7 dana). Na „Mašine uživo“ brojilo koje se gasi sa mašinom ima stanje „Bez veze“ umesto „Brojilo ne javlja“.
+- LKP je potvrđen kao linija kutijastog profila. Nove kolone i početni podaci upisuju se sami pri prvom pokretanju.
+
 ## [1.4.0.4] - 2026-12-23
 
 - **EPS, preuzimanje računa iz DMS-a:** ispravka greške „izabrano 0 stavki“. Broj izabranih stavki se čitao dok se prozor DMS-a još otvarao; sada se čeka do 3 s da stigne, a ako ostane 0, red se bira ponovo (do 4 puta). Preuzimanje se i dalje potvrđuje samo kad je izabrana tačno jedna stavka.

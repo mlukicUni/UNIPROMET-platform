@@ -78,7 +78,7 @@
   /* ================================================================== */
   /* POTROŠNJA MAŠINA                                                    */
   /* ================================================================== */
-  const U = { d: null, period: '30', from: '', to: '', meter: '', group: 'auto', stack: 'machine', heat: 'hours', hourKind: 'work', charts: [], req: 0, sort: 'kwh' };
+  const U = { d: null, period: '30', from: '', to: '', meter: '', group: 'auto', stack: 'machine', heat: 'hours', hourKind: 'work', charts: [], req: 0, sort: 'kwh', open: {} };
 
   function usageShell() {
     const root = $('em-root');
@@ -110,7 +110,9 @@
         return;
       }
       const s = e.target.closest('[data-em-sort]');
-      if (s) { U.sort = s.dataset.emSort; $('em-table').innerHTML = machineTableHtml(); return; }
+      if (s) { U.sort = s.dataset.emSort; $('em-table').innerHTML = machineTableHtml(); return icons(); }
+      const l = e.target.closest('[data-em-line]');
+      if (l) { const k = l.dataset.emLine; U.open[k] = !U.open[k]; $('em-table').innerHTML = machineTableHtml(); icons(); [...root.querySelectorAll('[data-em-line]')].find(x => x.dataset.emLine === k)?.focus(); return; }
       if (e.target.closest('#em-sync')) syncNow('istorija');
     });
   }
@@ -134,12 +136,31 @@
       const [d] = await Promise.all([getJson('/api/scada/usage?' + q), loadChartLib()]);
       if (req !== U.req) return;
       U.d = d;
+      if (!d.empty) addUnits(d);
       renderUsage();
     } catch (err) {
       if (req !== U.req) return;
       clear(U);
       $('em-body').innerHTML = `<div class="ar-tree-empty">Podaci nisu učitani: ${esc(err.message)}</div>`;
     }
+  }
+
+  /** Jedinice za prikaz: linija (zbir svojih brojila) umesto delova, i sve ostale mašine */
+  function addUnits(d) {
+    d.lines.forEach(l => { l.partLabels = l.parts.map(n => d.devices.find(x => x.name === n).label); });
+    const inLine = new Set(d.lines.flatMap(l => l.parts));
+    d.units = [...d.devices.filter(x => !inLine.has(x.name)), ...d.lines].sort((a, b) => b.kwh - a.kwh);
+  }
+
+  /** Isto za poređenje sa računom: brojila iste linije u jedan red */
+  function joinLines(machines) {
+    const out = [];
+    machines.forEach(x => {
+      const same = x.line ? machines.filter(y => y.line === x.line) : [];
+      if (same.length < 2) out.push(x);
+      else if (same[0] === x) out.push({ label: x.line, unconfirmed: same.some(y => y.unconfirmed), kwh: same.reduce((a, y) => a + y.kwh, 0), cost: x.cost === null ? null : same.reduce((a, y) => a + y.cost, 0), partsText: same.map(y => `${y.label} ${num(y.kwh)}`).join(' + ') });
+    });
+    return out.sort((a, b) => b.kwh - a.kwh);
   }
 
   function clear(state) { state.charts.forEach(c => c.destroy()); state.charts = []; }
@@ -163,7 +184,7 @@
       $('em-body').innerHTML = `<div class="ar-tree-empty">${d.empty ? 'Nijedna mašina nije raspoređena na izabrano brojilo.' : 'Za izabrani period nema zapisa.'}</div>`;
       return icons();
     }
-    const t = d.totals, top = d.devices[0], used = d.devices.filter(x => x.kwh > 0);
+    const t = d.totals, top = d.units[0], used = d.units.filter(x => x.kwh > 0);
     const peak = [...d.meters].sort((a, b) => (b.peakKw || 0) - (a.peakKw || 0))[0];
     const multi = d.days.length > 1;
     $('em-body').innerHTML = `
@@ -193,7 +214,7 @@
   function rankHtml(list) {
     const max = Math.max(...list.map(x => x.kwh), 1);
     return `<div class="em-rank">${list.map((x, i) => `<div class="em-rank-row" title="${esc(x.label)}: ${num(x.kwh)} kWh">
-      <span>${esc(x.label)}${x.unconfirmed ? ' <em class="em-q" title="Raspored nije potvrđen">?</em>' : ''}<small>${esc(x.line || x.plant)}</small></span>
+      <span>${esc(x.label)}${x.unconfirmed ? ' <em class="em-q" title="Raspored nije potvrđen">?</em>' : ''}<small>${esc(x.partLabels ? x.partLabels.join(' + ') : x.line || x.plant)}</small></span>
       <div class="em-rank-bar"><i style="width:${x.kwh / max * 100}%;background:${i < 5 ? C[i] : REST}"></i></div><b>${num(x.kwh)}</b><em>${num(x.share * 100, 1)} %</em></div>`).join('')}</div>`;
   }
 
@@ -217,7 +238,7 @@
       const none = d.devices.filter(x => !x.meter);
       if (none.length) series.push({ label: 'Nije raspoređeno', color: OTHER, data: sum(none.reduce((a, x) => a.map((v, j) => v + x.byDay[j]), Array(d.days.length).fill(0))) });
     } else {
-      const used = d.devices.filter(x => x.kwh > 0), main = used.slice(0, 5), rest = used.slice(5);
+      const used = d.units.filter(x => x.kwh > 0), main = used.slice(0, 5), rest = used.slice(5);
       series = main.map((x, i) => ({ label: x.label, color: C[i], data: sum(x.byDay) }));
       if (rest.length) series.push({ label: `Ostale mašine (${rest.length})`, color: REST, data: sum(rest.reduce((a, x) => a.map((v, j) => v + x.byDay[j]), Array(d.days.length).fill(0))) });
     }
@@ -328,18 +349,30 @@
 
   function machineTableHtml() {
     const cols = [['label', 'MAŠINA', false], ['meter', 'BROJILO', false], ['kwh', 'kWh', true], ['share', 'UDEO', true], ['runHours', 'SATI RADA', true], ['avgRunKw', 'SNAGA U RADU', true], ['peakKw', 'NAJVEĆA SNAGA', true], ['cos', 'COS φ', true], ['offShare', 'NOĆU I VIKENDOM', true], ['lastTs', 'POSLEDNJI ZAPIS', true]];
-    const list = [...U.d.devices].sort((a, b) => (typeof a[U.sort] === 'string' ? String(a[U.sort]).localeCompare(String(b[U.sort])) : (b[U.sort] ?? -1) - (a[U.sort] ?? -1)));
+    const byKey = (a, b) => (typeof a[U.sort] === 'string' ? String(a[U.sort]).localeCompare(String(b[U.sort])) : (b[U.sort] ?? -1) - (a[U.sort] ?? -1));
+    const list = [...U.d.units].sort(byKey);
     const meterName = (m) => (U.d.meters.find(x => x.meter === m) || {}).name || (m ? m : 'nije raspoređena');
-    const stale = (ts) => !ts || Date.now() / 1000 - ts > 3 * 86400;
-    return `<div class="inv-table-wrapper"><table class="inv-camera-table cu-table em-table"><thead><tr>${cols.map(([k, l, n]) => `<th class="${n ? 'n' : ''}"><button type="button" class="em-sort ${U.sort === k ? 'on' : ''}" data-em-sort="${k}">${l}</button></th>`).join('')}</tr></thead><tbody>
-      ${list.map(x => `<tr class="${x.kwh ? '' : 'em-dim'}"><td><b>${esc(x.label)}</b>${x.unconfirmed ? ' <span class="eps-tag eps-warn" title="${esc(x.note)}">nepotvrđeno</span>' : ''}<div class="cu-sub">${esc([x.plant, x.line].filter(Boolean).join(' · '))}</div></td>
+    const SILENT = { kvar: 'kvar brojila', prekid: 'brojilo je stalo', dugo: '' };
+    const rc = (x) => (x.workCenter ? `<div class="cu-sub" title="Radni centar u NAV-u: ${esc(x.workCenterName)}">${esc([x.workCenter, x.workCenterName === x.label ? '' : x.workCenterName].filter(Boolean).join(' · '))}${x.workCenterUnconfirmed ? ' <em class="em-q" title="Šifra radnog centra nije potvrđena">?</em>' : ''}</div>` : '');
+    const row = (x, part) => {
+      const parts = x.parts, open = parts && U.open[x.label];
+      const name = parts
+        ? `<button type="button" class="em-line-btn" data-em-line="${esc(x.label)}" aria-expanded="${!!open}"><i data-lucide="${open ? 'chevron-down' : 'chevron-right'}"></i><b>${esc(x.label)}</b></button><div class="cu-sub">${esc(x.plant)} · zbir: ${esc(x.partLabels.join(' + '))}</div>`
+        : `<b>${esc(x.label)}</b>${x.unconfirmed ? ` <span class="eps-tag eps-warn" title="${esc(x.note)}">nepotvrđeno</span>` : ''}<div class="cu-sub">${esc([x.plant, part ? '' : x.line].filter(Boolean).join(' · '))}</div>`;
+      const lost = x.silence === 'kvar';
+      return `<tr class="${part ? 'em-part' : ''} ${x.kwh || lost ? '' : 'em-dim'}"><td>${name}${rc(x)}</td>
         <td>${esc(meterName(x.meter))}<div class="cu-sub">${esc(x.meter || '')}</div></td>
-        <td class="n"><b>${num(x.kwh)}</b></td>
+        <td class="n">${lost && !x.kwh ? '<span class="em-low">nema podataka</span>' : `<b>${num(x.kwh)}</b>${lost ? '<div class="cu-sub em-low">nepotpuno</div>' : ''}`}</td>
         <td class="n"><div class="ea-share"><div><i style="width:${x.share * 100}%"></i></div><span>${num(x.share * 100, 1)} %</span></div></td>
-        <td class="n">${num(x.runHours)}</td><td class="n">${x.avgRunKw ? num(x.avgRunKw, 1) + ' kW' : '—'}</td><td class="n">${x.peakKw ? num(x.peakKw, 1) + ' kW' : '—'}${x.powerMismatch ? '<div class="cu-sub em-low">nepouzdano</div>' : ''}</td>
+        <td class="n">${lost && !x.kwh ? '—' : num(x.runHours)}</td><td class="n">${x.avgRunKw ? num(x.avgRunKw, 1) + ' kW' : '—'}</td><td class="n">${x.peakKw ? num(x.peakKw, 1) + ' kW' : '—'}${x.powerMismatch ? '<div class="cu-sub em-low">nepouzdano</div>' : ''}</td>
         <td class="n ${x.cos !== null && x.cos < 0.9 && x.kwh >= 100 ? 'em-low' : ''}">${x.cos !== null ? num(x.cos, 2) + (x.capacitive && x.cos < 0.995 ? '<div class="cu-sub">kapacitivno</div>' : '') : '—'}</td>
         <td class="n">${x.kwh ? `${num(x.offShare * 100)} %<div class="cu-sub">${num(x.offKwh)} kWh</div>` : '—'}</td>
-        <td class="n ${stale(x.lastTs) ? 'em-low' : ''}">${dt(x.lastTs)}${x.lateKwh >= 1 ? `<div class="cu-sub em-low">${num(x.lateKwh)} kWh tokom prekida</div>` : ''}${x.gapKwh >= 1 ? `<div class="cu-sub em-low">${num(x.gapKwh)} kWh van zbira</div>` : ''}</td></tr>`).join('')}</tbody></table></div>
+        <td class="n ${x.silence === 'kvar' || x.silence === 'prekid' ? 'em-low' : ''}">${dt(x.lastTs)}${SILENT[x.silence] ? `<div class="cu-sub em-low" title="${esc(x.fault || '')}">${SILENT[x.silence]}</div>` : ''}${x.lateKwh >= 1 ? `<div class="cu-sub em-low">${num(x.lateKwh)} kWh tokom prekida</div>` : ''}${x.gapKwh >= 1 ? `<div class="cu-sub em-low">${num(x.gapKwh)} kWh van zbira</div>` : ''}</td></tr>`
+        + (open ? U.d.devices.filter(m => parts.includes(m.name)).sort(byKey).map(m => row(m, true)).join('') : '');
+    };
+    return `<div class="inv-table-wrapper"><table class="inv-camera-table cu-table em-table"><thead><tr>${cols.map(([k, l, n]) => `<th class="${n ? 'n' : ''}"><button type="button" class="em-sort ${U.sort === k ? 'on' : ''}" data-em-sort="${k}">${l}</button></th>`).join('')}</tr></thead><tbody>
+      ${list.map(x => row(x, false)).join('')}</tbody></table></div>
+      ${U.d.lines.length ? '<p class="ea-foot">Linija je zbir brojila koja mere istu mašinu. Njeni sati rada su vreme kad radi bar jedan deo, a najveća snaga je najveći zbir delova u istoj četvrt sata.</p>' : ''}
       <p class="ea-foot">Cos φ je izračunat iz aktivne i ukupne reaktivne energije (induktivne i kapacitivne) u periodu. Ispod 0,90 je označen.</p>`;
   }
 
@@ -360,10 +393,10 @@
     m.className = 'modal-overlay';
     m.style.display = 'none';
     m.innerHTML = `
-      <div class="modal-window modal-glass eq-modal-window" style="max-width: 1240px; width: 96vw;" role="dialog" aria-modal="true" aria-labelledby="em-modal-title">
+      <div class="modal-window modal-glass eq-modal-window" style="max-width: 1400px; width: 96vw;" role="dialog" aria-modal="true" aria-labelledby="em-modal-title">
         <div class="modal-header">
           <div class="modal-title-wrap"><div class="modal-icon-circle"><i data-lucide="settings-2"></i></div>
-            <div><h3 class="modal-title" id="em-modal-title">Raspored mašina po brojilima</h3><p class="modal-subtitle">Uređaji iz PowerStudio-a: naziv, pogon, linija i EPS brojilo na kome je mašina</p></div></div>
+            <div><h3 class="modal-title" id="em-modal-title">Raspored mašina po brojilima</h3><p class="modal-subtitle">Uređaji iz PowerStudio-a: naziv, pogon, linija, EPS brojilo i radni centar u NAV-u</p></div></div>
           <button class="modal-close-icon" type="button" title="Zatvori" aria-label="Zatvori"><i data-lucide="x"></i></button>
         </div>
         <div class="modal-body-content eps-detail" id="em-modal-body"></div>
@@ -390,24 +423,26 @@
     try {
       const d = await getJson('/api/scada/devices');
       const meters = d.meters;
-      $('em-modal-body').innerHTML = `<div class="inv-table-wrapper"><table class="inv-camera-table cu-table em-setup"><thead><tr><th>UREĐAJ U POWERSTUDIO-U</th><th>NAZIV</th><th>POGON</th><th>LINIJA</th><th>BROJILO</th><th>NEPOTVRĐENO</th><th>AKTIVNA</th><th>NAPOMENA</th><th></th></tr></thead><tbody>
+      const inp = (f, v, max, hint, label) => `<input class="em-in" data-f="${f}" value="${esc(v)}" maxlength="${max}" placeholder="${esc(hint)}" title="${esc(v || label)}" aria-label="${esc(label)}">`;
+      const chk = (f, on, label, tip) => `<label class="em-chk" title="${esc(tip || '')}"><input type="checkbox" data-f="${f}" ${on ? 'checked' : ''}>${label}</label>`;
+      $('em-modal-body').innerHTML = `<div class="inv-table-wrapper"><table class="inv-camera-table cu-table em-setup"><thead><tr><th>UREĐAJ U POWERSTUDIO-U</th><th>NAZIV I POGON</th><th>LINIJA</th><th>EPS BROJILO</th><th>RADNI CENTAR U NAV-U</th><th>PRAĆENJE</th><th>NAPOMENA I KVAR BROJILA</th><th></th></tr></thead><tbody>
         ${d.devices.map(x => `<tr data-name="${esc(x.name)}"><td><code>${esc(x.name)}</code>${x.in_source ? '' : '<div class="cu-sub em-low">nema ga više u PowerStudio-u</div>'}${x.updated_by ? `<div class="cu-sub">izmenio ${esc(x.updated_by)}</div>` : ''}</td>
-          <td><input class="em-in" data-f="label" value="${esc(x.label)}" maxlength="60" aria-label="Naziv"></td>
-          <td><input class="em-in em-in-s" data-f="plant" value="${esc(x.plant)}" maxlength="40" aria-label="Pogon"></td>
-          <td><input class="em-in" data-f="line" value="${esc(x.line)}" maxlength="60" placeholder="—" aria-label="Linija"></td>
-          <td><select class="em-in" data-f="meter_no" aria-label="Brojilo"><option value="">nije raspoređena</option>${meters.map(mm => `<option value="${esc(mm.meter)}" ${mm.meter === x.meter_no ? 'selected' : ''}>${esc(mm.name)} (${esc(mm.meter)})</option>`).join('')}</select></td>
-          <td class="n"><input type="checkbox" data-f="unconfirmed" ${x.unconfirmed ? 'checked' : ''} aria-label="Nepotvrđeno"></td>
-          <td class="n"><input type="checkbox" data-f="active" ${x.active ? 'checked' : ''} aria-label="Aktivna"></td>
-          <td><input class="em-in" data-f="note" value="${esc(x.note)}" maxlength="300" aria-label="Napomena"></td>
+          <td>${inp('label', x.label, 60, 'naziv', 'Naziv')}${inp('plant', x.plant, 40, 'pogon', 'Pogon')}</td>
+          <td>${inp('line', x.line, 60, '—', 'Linija')}</td>
+          <td><select class="em-in" data-f="meter_no" aria-label="Brojilo"><option value="">nije raspoređena</option>${meters.map(mm => `<option value="${esc(mm.meter)}" ${mm.meter === x.meter_no ? 'selected' : ''}>${esc(mm.name)} (${esc(mm.meter)})</option>`).join('')}</select>${chk('unconfirmed', x.unconfirmed, 'nepotvrđeno')}</td>
+          <td>${inp('work_center', x.work_center, 20, 'RC…', 'Šifra radnog centra')}${inp('work_center_name', x.work_center_name, 80, 'naziv u NAV-u', 'Naziv radnog centra')}${chk('wc_unconfirmed', x.wc_unconfirmed, 'nepotvrđeno')}</td>
+          <td>${chk('active', x.active, 'aktivna')}${chk('continuous', x.continuous, 'stalno šalje', 'Brojilo šalje zapise i kad mašina stoji')}</td>
+          <td>${inp('note', x.note, 300, 'napomena', 'Napomena')}${inp('fault', x.fault, 300, 'kvar brojila (prazno: nema)', 'Kvar brojila')}</td>
           <td><button type="button" class="btn-dark-outline-sm" data-em-save><i data-lucide="save"></i><span>Sačuvaj</span></button></td></tr>`).join('')}</tbody></table></div>
-        <p class="ea-foot">Mašina pripada brojilu (trafostanici) iz koga se napaja. Razlika između računa i zbira mašina na brojilu prikazuje se kao „nije mereno u SCADA-i“. Neaktivna mašina se ne prikazuje u zbirovima.</p>`;
+        <p class="ea-foot">Mašina pripada brojilu (trafostanici) iz koga se napaja. Razlika između računa i zbira mašina na brojilu prikazuje se kao „nije mereno u SCADA-i“. Neaktivna mašina se ne prikazuje u zbirovima. Mašine sa istom linijom imaju zajednički zbir. „Stalno šalje“: brojilo šalje zapise i kad mašina stoji, pa se upozorenje javlja već posle 3 h bez zapisa; za ostala posle 7 dana. Kad se kvar brojila otkloni, obrišite tekst kvara.</p>`;
       icons();
     } catch (err) { $('em-modal-body').innerHTML = `<div class="ar-tree-empty">Spisak nije učitan: ${esc(err.message)}</div>`; }
   }
 
   async function saveDevice(btn) {
     const tr = btn.closest('tr'), f = (k) => tr.querySelector(`[data-f="${k}"]`);
-    const body = { label: f('label').value, plant: f('plant').value, line: f('line').value, meter_no: f('meter_no').value, unconfirmed: f('unconfirmed').checked, active: f('active').checked, note: f('note').value };
+    const body = { label: f('label').value, plant: f('plant').value, line: f('line').value, meter_no: f('meter_no').value, unconfirmed: f('unconfirmed').checked, active: f('active').checked, note: f('note').value,
+      work_center: f('work_center').value, work_center_name: f('work_center_name').value, wc_unconfirmed: f('wc_unconfirmed').checked, continuous: f('continuous').checked, fault: f('fault').value };
     btn.disabled = true;
     try {
       await getJson('/api/scada/devices/' + encodeURIComponent(tr.dataset.name), { method: 'PUT', body: JSON.stringify(body) });
@@ -445,6 +480,7 @@
     try {
       const [d] = await Promise.all([getJson('/api/scada/compare'), loadChartLib()]);
       P.d = d;
+      d.months.forEach(x => x.meters.forEach(m => { m.machines = joinLines(m.machines); }));
       if (!d.months.some(m => m.ym === P.ym)) P.ym = d.months.length ? d.months[d.months.length - 1].ym : '';
       renderCompare();
     } catch (err) { $('emc-body').innerHTML = `<div class="ar-tree-empty">Podaci nisu učitani: ${esc(err.message)}</div>`; }
@@ -470,6 +506,7 @@
     const machineCost = m.machines.reduce((a, x) => a + (x.cost || 0), 0);
     $('emc-body').innerHTML = `
       ${partial ? `<div class="ea-note is-warn"><i data-lucide="triangle-alert"></i><span>SCADA podaci u celosti pokrivaju ${month.coveredDays} od ${month.days} dana obračunskog perioda${month.scadaFrom ? ` (zapisi postoje od ${dayFull(month.scadaFrom)})` : ''}. Zbir mašina je zato manji od stvarnog, a razlika do računa veća.</span></div>` : ''}
+      ${m.missing.length ? `<div class="ea-note is-warn"><i data-lucide="unplug"></i><span>Potrošnja nedostaje zbog kvara brojila: ${esc(m.missing.map(x => `${x.label} (poslednji zapis ${dt(x.lastTs)})`).join(', '))}. Potrošnja tih mašina bez zapisa je u delu „Nije mereno u SCADA-i“.</span></div>` : ''}
       ${m.unplaced.length ? `<div class="ea-note is-warn"><i data-lucide="unlink"></i><span>Nije u zbiru: ${esc(m.unplaced.map(l => `${l.label} ${num(l.kwh)} kWh`).join(', '))}. Prekid zapisa (${esc(m.unplaced.map(l => `${dt(l.from)} – ${dt(l.to)}`).join('; '))}) prelazi granicu obračuna, pa se ne zna koliki deo pripada ovom računu.</span></div>` : ''}
       <div class="cu-cards ea-cards">
         ${card('Potrošnja na računu', `${num(m.invoiceKwh)} kWh`, `${dayFull(month.from)} – ${dayFull(month.to)}`)}
@@ -506,7 +543,7 @@
   function costHtml(m) {
     const list = m.machines.filter(x => x.kwh > 0), max = Math.max(...list.map(x => x.cost || 0), 1);
     if (!list.length) return '<div class="ar-tree-empty">Mašine na ovom brojilu nisu trošile u periodu računa.</div>';
-    return `<div class="em-rank">${list.map((x, i) => `<div class="em-rank-row"><span>${esc(x.label)}${x.unconfirmed ? ' <em class="em-q" title="Raspored nije potvrđen">?</em>' : ''}<small>${num(x.kwh)} kWh</small></span>
+    return `<div class="em-rank">${list.map((x, i) => `<div class="em-rank-row"><span>${esc(x.label)}${x.unconfirmed ? ' <em class="em-q" title="Raspored nije potvrđen">?</em>' : ''}<small title="${esc(x.partsText || '')}">${num(x.kwh)} kWh${x.partsText ? ` (${esc(x.partsText)})` : ''}</small></span>
       <div class="em-rank-bar"><i style="width:${(x.cost || 0) / max * 100}%;background:${i < 5 ? C[i] : REST}"></i></div><b>${x.cost !== null ? num(x.cost) : '—'}</b><em>RSD</em></div>`).join('')}</div>`;
   }
 
@@ -548,7 +585,7 @@
   /* ================================================================== */
   const L = { d: null, timer: null, busy: false };
   const STATE = {
-    radi: ['Radi', 'eps-ok'], miruje: ['Miruje', 'eps-info'], ne_javlja: ['Brojilo ne javlja', 'eps-bad'], zastarelo: ['Stari podatak', 'eps-warn'], nepoznato: ['Nepoznato', 'eps-warn']
+    radi: ['Radi', 'eps-ok'], miruje: ['Miruje', 'eps-info'], ugasena: ['Bez veze', 'eps-info'], ne_javlja: ['Brojilo ne javlja', 'eps-bad'], zastarelo: ['Stari podatak', 'eps-warn'], nepoznato: ['Nepoznato', 'eps-warn']
   };
 
   function liveShell() {
@@ -603,17 +640,17 @@
         ${card('Mašine sada', `${num(totalKw, 1)} kW`, 'zbir trenutnih snaga')}
         ${card('Radi', `${count('radi')} od ${d.devices.length}`, `${count('miruje')} miruje`)}
         ${card('Danas potrošeno', `${num(todayKwh)} kWh`, d.lastSlot >= 0 ? `do ${Math.floor((d.lastSlot + 1) / 4)}:${String((d.lastSlot + 1) % 4 * 15).padStart(2, '0')} h` : '')}
-        ${card('Brojila koja ne javljaju', String(count('ne_javlja') + count('zastarelo')), 'brojilo bez veze ili sa starim podatkom', count('ne_javlja') + count('zastarelo') ? 'eps-card-warn' : '')}
+        ${card('Brojila koja ne javljaju', String(count('ne_javlja') + count('zastarelo')), count('ugasena') ? `još ${count('ugasena')} bez veze, verovatno ugašeno sa mašinom` : 'brojilo bez veze ili sa starim podatkom', count('ne_javlja') + count('zastarelo') ? 'eps-card-warn' : '')}
       </div>
       ${d.meters.map(m => meterLiveHtml(m, d.devices.filter(x => (x.meter || null) === m.meter), d.lastSlot)).join('')}
-      <p class="ea-foot">Snaga je poslednja vrednost koju je brojilo poslalo. Linija na kartici je prosečna snaga danas po četvrt sata, od ponoći; prekid linije znači da zapisa nema. „Miruje“ znači snagu ispod 15 % najveće snage te mašine u poslednjih 30 dana.</p>`;
+      <p class="ea-foot">Snaga je poslednja vrednost koju je brojilo poslalo. Linija na kartici je prosečna snaga danas po četvrt sata, od ponoći; prekid linije znači da zapisa nema. „Miruje“ znači snagu ispod 15 % najveće snage te mašine u poslednjih 30 dana. „Bez veze“: brojilo se verovatno gasi sa mašinom, pa to samo po sebi nije kvar.</p>`;
     icons();
   }
 
   function meterLiveHtml(m, list, lastSlot) {
     if (!list.length) return '';
     const kw = list.reduce((a, x) => a + ((x.state === 'radi' || x.state === 'miruje') && x.kw > 0 ? x.kw : 0), 0);
-    const order = { radi: 0, miruje: 1, zastarelo: 2, ne_javlja: 3, nepoznato: 4 };
+    const order = { radi: 0, miruje: 1, zastarelo: 2, ne_javlja: 3, ugasena: 4, nepoznato: 5 };
     list = [...list].sort((a, b) => order[a.state] - order[b.state] || (b.kw || 0) - (a.kw || 0));
     return `<div class="cu-panel ea-panel"><div class="ea-head"><div><h5>${esc(m.name)}${m.meter ? ` <span class="eps-dim">brojilo ${esc(m.meter)}</span>` : ''}</h5>
         <p>Mašine sada: ${num(kw, 1)} kW${m.approvedKw ? ` od ${num(m.approvedKw)} kW odobrene snage brojila (${num(kw / m.approvedKw * 100)} %)` : ''}</p></div></div>
@@ -628,6 +665,7 @@
           <div class="eml-kw"><strong>${kw !== null ? num(kw, kw < 10 ? 1 : 0) : '—'}</strong><span>kW</span><em>${!fresh ? (x.readAt ? `očitano ${dt(x.readAt)}` : '') : x.pf !== null && kw > 0.3 ? `faktor snage ${num(Math.abs(x.pf), 2)}` : ''}</em></div>
           <div class="ea-meter" title="Trenutna snaga prema najvećoj u poslednjih 30 dana (${num(x.max30 || 0, 1)} kW)"><i style="width:${Math.min(100, (kw || 0) / max * 100)}%"></i></div>
           ${spark(x.spark, max, lastSlot)}
+          ${x.state === 'ne_javlja' && x.fault ? `<div class="eml-fault">${esc(x.fault)}</div>` : ''}
           <div class="eml-foot"><span>Danas ${num(x.todayKwh)} kWh</span><span>${esc(x.line || x.plant)}</span></div>
         </div>`;
       }).join('')}</div></div>`;
