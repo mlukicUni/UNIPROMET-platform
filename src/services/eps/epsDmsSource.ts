@@ -12,6 +12,9 @@
  *     (u starijim paketima „…_racun.pdf“, u novijim „…_racun-1.pdf“)
  *  5. mesec i broj računa se proveravaju sa naslovne strane PDF-a; ako nije traženi mesec, proba se sledeći red
  *
+ * Bez fiksnih pauza: čeka se ono što stranica stvarno pokazuje (spisak se učitao, red je označen, stigao je broj stavki).
+ * DMS pamti poslednju pretragu naloga: ako je PIB već upisan i svi redovi su od EPS-a, pretraga se ne šalje ponovo.
+ *
  * U DMS-u se ništa ne menja (samo čitanje). Preuzeti ZIP se odmah po čitanju trajno briše sa servera;
  * raspakivanje ide u memoriji, a na disk se upisuje samo izabrani PDF računa (u postojeći prijem).
  * Pregledač: DMS_BROWSER_PATH (putanja do chromium-a, npr. na Linux-u) ili DMS_BROWSER_CHANNEL (msedge / chrome);
@@ -22,7 +25,7 @@ import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
 import AdmZip from 'adm-zip';
-import type { Browser, Download, Locator, Page } from 'playwright-core';
+import type { Browser, Download, Locator, Page, WebSocket } from 'playwright-core';
 import { getDb } from '../../db/sqlite';
 import { pdfTextPages } from './epsChecks';
 
@@ -99,40 +102,91 @@ async function launch(visible: boolean): Promise<Browser> {
   }
 }
 
-async function login(page: Page, log: Log): Promise<void> {
+/**
+ * Prati stalnu vezu stranice sa serverom (Blazor). Stranica prima unos tek kad se veza uspostavi i prvi prikaz stigne,
+ * a to se vidi po tome što poruke prestanu da stižu. Male poruke (održavanje veze) se ne broje.
+ */
+function trackLink(page: Page): (quietMs: number, maxMs: number) => Promise<boolean> {
+  let received = 0, last = 0;
+  page.on('websocket', (ws: WebSocket) => {
+    if (!/_blazor/.test(ws.url())) return;
+    received = 0; last = Date.now();
+    ws.on('framereceived', f => { if (f.payload.length > 12) { received++; last = Date.now(); } });
+  });
+  return async (quietMs, maxMs) => {
+    const end = Date.now() + maxMs;
+    while (Date.now() < end) {
+      if (received >= 3 && Date.now() - last >= quietMs) return true;
+      await page.waitForTimeout(50);
+    }
+    return false;
+  };
+}
+
+async function login(page: Page, linkQuiet: ReturnType<typeof trackLink>, log: Log): Promise<void> {
   log('Prijava na DMS');
   await page.goto(BASE + '/login', { waitUntil: 'domcontentloaded' });
-  const email = page.locator('#email');
+  const email = page.locator('#email'), pass = page.locator('input[type=password]');
   await email.waitFor({ state: 'visible' });
-  await page.waitForTimeout(1500); // Blazor veza mora da se uspostavi pre unosa, inače se unos izgubi
-  await email.fill(process.env.DMS_USER!);
-  await page.locator('input[type=password]').fill(process.env.DMS_PASS!);
+  // Blazor veza mora da se uspostavi pre unosa, inače se unos izgubi
+  if (!await linkQuiet(500, 10_000)) log('   veza stranice se nije smirila za 10 s, nastavlja se');
+  const user = process.env.DMS_USER!, secret = process.env.DMS_PASS!;
+  for (let n = 1; ; n++) {
+    await email.fill(user);
+    await pass.fill(secret);
+    await page.waitForTimeout(200);
+    if (await email.inputValue() === user && await pass.inputValue() === secret) break;
+    if (n === 5) throw new DmsError('Stranica za prijavu na DMS ne prima unos.');
+    log(`   unos na prijavi se izgubio, pokušaj ${n}/5`);
+    await page.waitForTimeout(n * 700);
+  }
   await page.locator('button[type=submit]').click();
   try {
-    await page.waitForURL(u => !/\/login/i.test(u.pathname), { timeout: 30_000 });
+    await page.waitForURL(u => !/\/login/i.test(u.pathname), { timeout: 30_000, waitUntil: 'commit' });
   } catch {
     const msg = await page.locator('.alert, .text-danger, .validation-message, .rz-notification-message, [data-notify=container]').allTextContents().catch(() => []);
     throw new DmsError('Prijava na DMS nije uspela' + (msg.length ? ': ' + msg.join(' | ').replace(/\s+/g, ' ').slice(0, 200) : '.'));
   }
 }
 
-/** Posle pretrage DMS tek posle nekog vremena osveži tabelu: čeka se da se broj redova i prvi red ne menjaju 3 s (najduže 60 s) */
-async function waitForResults(page: Page, log: Log, what = 'rezultati pretrage učitani', maxMs = 60_000): Promise<void> {
-  const snap = () => page.evaluate(() => {
-    const rows = document.querySelectorAll('table tbody tr');
-    const total = (document.body.innerText.match(/Ukupni zapisi:\s*(\d+)/i) || [])[1] || '';
-    return `${rows.length}|${total}|${(rows[0]?.textContent || '').replace(/\s+/g, ' ').slice(0, 80)}`;
-  });
+/** Stanje spiska Arhive u jednom trenutku; key se menja kad se promeni bilo koji red ili kolona */
+interface TableState { loading: boolean; rows: number; total: number; withPib: number; key: string }
+const tableState = (page: Page, pib: string): Promise<TableState> => page.evaluate((pib) => {
+  const table = [...document.querySelectorAll('table')].find(t => /Datum kreiranja/i.test(t.querySelector('thead')?.textContent || ''));
+  const rows = table ? [...table.querySelectorAll('tbody tr')] : [];
+  const spinner = [...document.querySelectorAll('.dms-spinner')].some(e => e.getBoundingClientRect().width > 0);
+  // Dok se spisak učitava, u tabeli je jedan red preko svih kolona sa tekstom „Loading...“
+  const filler = rows.length === 1 && rows[0].children.length === 1 && /loading|u[čc]itava/i.test(rows[0].textContent || '');
+  const total = Number((document.body.innerText.match(/Ukupni zapisi:\s*(\d+)/i) || [])[1] || 0);
+  const texts = rows.map(r => (r.textContent || '').replace(/\s+/g, ' ').trim());
+  return {
+    loading: !table || spinner || filler, rows: rows.length, total,
+    withPib: rows.filter(r => [...r.children].some(c => (c.textContent || '').replace(/\s/g, '') === pib)).length,
+    key: `${total}|${table?.querySelectorAll('thead th').length}|${texts.join('¦')}`
+  };
+}, pib);
+const onlyPib = (s: TableState) => s.rows > 0 && s.total > 0 && s.withPib === s.rows;
+
+/**
+ * Čeka da se spisak učita. Gotovo je kad nema oznake učitavanja, ima redova i ništa se ne menja 0,5 s.
+ * afterSearch: posle slanja pretrage stari spisak kratko ostaje na ekranu, pa je potreban i dokaz da je ovo novi:
+ * svi redovi imaju PIB EPS-a. Bez tog dokaza (npr. kolona PIB je sklonjena) važi sporije pravilo: 3 s bez promene.
+ */
+async function waitForResults(page: Page, pib: string, log: Log, what: string, afterSearch: boolean, maxMs: number): Promise<TableState> {
   const t0 = Date.now();
-  await page.waitForTimeout(3000);
-  let last = await snap(), stableSince = Date.now();
+  let last = await tableState(page, pib), since = Date.now(), done = false;
   while (Date.now() - t0 < maxMs) {
-    await page.waitForTimeout(1000);
-    const now = await snap();
-    if (now !== last) { last = now; stableSince = Date.now(); continue; }
-    if (Date.now() - stableSince >= 3000 && !now.startsWith('0|')) break;
+    await page.waitForTimeout(100);
+    const now = await tableState(page, pib);
+    if (now.key !== last.key || now.loading) since = Date.now();
+    last = now;
+    const still = Date.now() - since;
+    if (now.loading || !now.rows) continue;
+    if (now.total > 0 && still >= 500 && (!afterSearch || onlyPib(now))) { done = true; break; }
+    if (still >= 3000 && Date.now() - t0 >= 4000) { done = true; break; }
   }
-  log(`   ${what} za ${Math.round((Date.now() - t0) / 1000)} s (redova: ${last.split('|')[0]}, ukupno: ${last.split('|')[1] || '?'})`);
+  log(`   ${what} ${done ? 'za' : 'nije završeno ni za'} ${((Date.now() - t0) / 1000).toFixed(1)} s (redova: ${last.rows}, ukupno: ${last.total})`);
+  return last;
 }
 
 /**
@@ -165,6 +219,8 @@ const findSearch = (page: Page) => page.evaluate(() => {
 });
 const searchHas = async (page: Page, pib: string) => (await findSearch(page))?.value === pib;
 
+const hasColumnFilter = (page: Page) => page.locator('table thead input:visible').evaluateAll(els => els.some(e => !!(e as HTMLInputElement).value.trim()));
+
 /** Jedan pokušaj upisa PIB-a u pretragu; vraća da li je PIB ostao upisan i posle osvežavanja tabele */
 async function trySearch(page: Page, pib: string, log: Log, n: number): Promise<boolean> {
   const columnFilters = page.locator('table thead input:visible');
@@ -185,19 +241,24 @@ async function trySearch(page: Page, pib: string, log: Log, n: number): Promise<
     await field.pressSequentially(pib, { delay: 60 });
   } else await field.fill(pib);
   // Ako stranica još nije spremna, Blazor je iscrta ponovo i upis nestane: to se vidi pre slanja pretrage
-  await page.waitForTimeout(700);
+  await page.waitForTimeout(300);
   if (!(await searchHas(page, pib))) return lost('posle upisa');
   await field.press('Enter');
-  await page.waitForTimeout(1500);
-  if (!(await searchHas(page, pib))) return lost('posle slanja');
-  await waitForResults(page, log);
+  const after = await waitForResults(page, pib, log, 'pretraga', true, 60_000);
+  if (after.loading) { log('   spisak se još učitava'); return false; }
   return (await searchHas(page, pib)) || lost('posle osvežavanja tabele');
 }
 
 /** Upisuje PIB u pretragu Arhive; ako se upis izgubi (sporiji server ili veza), pokušava ponovo */
 export async function searchArchive(page: Page, pib: string, log: Log): Promise<void> {
-  // Tek kad se spisak dokumenata smiri, stranica prima unos
-  await waitForResults(page, log, 'Arhiva učitana', 25_000);
+  // Tek kad se spisak dokumenata učita, stranica prima unos
+  const loaded = await waitForResults(page, pib, log, 'učitavanje Arhive', false, 45_000);
+  // DMS pamti poslednju pretragu naloga, pa je spisak često već sužen na EPS. Preskače se samo uz sva tri dokaza:
+  // PIB je u polju, svi redovi su od EPS-a i nijedan filter po koloni nije upisan
+  if (!loaded.loading && onlyPib(loaded) && await searchHas(page, pib) && !await hasColumnFilter(page)) {
+    log('   PIB EPS-a je već u pretrazi i svi redovi su od EPS-a');
+    return;
+  }
   let lost = '';
   for (let n = 1; n <= SEARCH_TRIES; n++) {
     lost = 'PIB nije ostao upisan u pretragu Arhive.';
@@ -208,42 +269,61 @@ export async function searchArchive(page: Page, pib: string, log: Log): Promise<
   throw new DmsError(`Pretraga Arhive nije uspela ni posle ${SEARCH_TRIES} pokušaja: ${lost}`);
 }
 
+interface Archive { rows: Locator; invoices: DmsRow[]; nameCol: number }
+
 /** Arhiva sa filterom po PIB-u; vraća redove ulaznih računa od EPS-a */
-async function openArchive(page: Page, log: Log): Promise<{ rows: Locator; invoices: DmsRow[]; nameCol: number }> {
-  log('Prijava je uspela, otvara se Arhiva');
+async function openArchive(page: Page, log: Log): Promise<Archive> {
   await page.goto(BASE + '/Archive', { waitUntil: 'domcontentloaded' });
   await page.locator('table tbody tr').first().waitFor({ state: 'visible', timeout: 30_000 }).catch(() => {});
-  await page.waitForTimeout(2000);
   if (/\/login/i.test(new URL(page.url()).pathname)) throw new DmsError('Arhiva je vratila na prijavu.');
-
   const pib = dmsPib();
   log(`Pretraga Arhive po PIB-u EPS-a (${pib})`);
   await searchArchive(page, pib, log);
+  const archive = await readArchive(page);
+  log(`U Arhivi je pronađeno ${archive.invoices.length} računa od EPS-a`);
+  return archive;
+}
 
+/** Čita redove računa od EPS-a; ceo spisak se uzima odjednom, da se ne promeni usred čitanja */
+async function readArchive(page: Page): Promise<Archive> {
+  const pib = dmsPib();
   const heads = (await page.locator('table thead th').allInnerTexts()).map(h => h.replace(/\bsearch\b/gi, '').replace(/\s+/g, ' ').trim()); // „search“ je tekst ikonice lupe
   const col = (re: RegExp) => heads.findIndex(h => re.test(h));
   const cName = col(/^Naziv$/i), cDate = col(/Datum kreiranja/i), cKind = col(/^Vrsta/i), cPartner = col(/Naziv partnera/i), cPib = col(/^PIB partnera/i);
   if ([cName, cDate, cKind, cPartner].some(c => c < 0)) throw new DmsError('Kolone Arhive nisu prepoznate: ' + heads.join(' | '));
   const rows = page.locator('table tbody tr');
+  const table = await rows.evaluateAll(trs => trs.map(tr => [...tr.querySelectorAll('td')].map(td => td.innerText.replace(/\s+/g, ' ').trim())));
   const invoices: DmsRow[] = [];
-  for (let i = 0; i < await rows.count(); i++) {
-    const cells = (await rows.nth(i).locator('td').allInnerTexts()).map(c => c.replace(/\s+/g, ' ').trim());
-    if (cells.length < heads.length) continue;
+  table.forEach((cells, i) => {
+    if (cells.length < heads.length) return;
     const m = cells[cDate].match(/(\d{1,2})\.(\d{1,2})\.(\d{4})\.?\s+(\d{1,2}):(\d{2})/);
     const row = { index: i, name: cells[cName], created: cells[cDate], createdTs: m ? Date.UTC(+m[3], +m[2] - 1, +m[1], +m[4], +m[5]) : 0, kind: cells[cKind], partner: cells[cPartner], pib: cPib >= 0 ? cells[cPib].replace(/\D/g, '') : '' };
     // Partner se proverava po PIB-u iz kolone (ako je kolona tu), inače po nazivu
     const fromEps = row.pib ? row.pib === pib : /\bEPS\b/i.test(row.partner);
     if (/ulazni ra[čc]un/i.test(row.kind) && fromEps && row.createdTs) invoices.push(row);
-  }
+  });
   // Računi od EPS-a uvek postoje; prazan spisak znači da pretraga ili filteri nisu dobri, a ne da računa još nema
   if (!invoices.length) throw new DmsError('Pretraga po PIB-u nije dala nijedan račun od EPS-a. Proverite filtere u Arhivi DMS-a.');
-  log(`U Arhivi je pronađeno ${invoices.length} računa od EPS-a`);
   return { rows, invoices, nameCol: cName };
+}
+
+/** Izabrani redovi u spisku (DMS ih boji klasom table-active) */
+const activeRows = (rows: Locator) => rows.evaluateAll(trs => trs.flatMap((tr, i) => tr.classList.contains('table-active') ? [i] : []));
+
+/** Kad prvi dokument nije traženi mesec, za sledeći važi isti spisak ako je PIB i dalje u pretrazi i nijedan red nije izabran; inače se Arhiva otvara iznova */
+async function sameArchive(page: Page, archive: Archive, log: Log): Promise<Archive> {
+  for (let i = 0; i < 15; i++) {
+    const s = await tableState(page, dmsPib());
+    if (!s.loading && onlyPib(s) && !(await activeRows(archive.rows)).length && await searchHas(page, dmsPib())) return readArchive(page);
+    await page.waitForTimeout(100);
+  }
+  log('   spisak nije spreman za sledeći red, Arhiva se otvara iznova');
+  return openArchive(page, log);
 }
 
 /**
  * Bira red i pokreće „Preuzmi PDF“. DMS pita „Broj izabranih stavki: N. Da li ste sigurni…?“: potvrđuje se samo ako je N = 1.
- * Dok se prozor otvara, N ume da bude 0 i kad je red izabran, pa se čeka do 3 s; ako ostane 0, odustaje se i red se bira ponovo.
+ * Dok se prozor otvara, N ume da bude 0 i kad je red izabran, pa se čeka do 4 s; ako ostane 0, odustaje se i red se bira ponovo.
  */
 async function startDownload(page: Page, rows: Locator, row: DmsRow, nameCol: number, log: Log): Promise<Download | null> {
   const question = page.getByText(/Broj izabranih stavki:\s*\d+/i).first();
@@ -253,14 +333,19 @@ async function startDownload(page: Page, rows: Locator, row: DmsRow, nameCol: nu
     // Spisak je mogao da se promeni posle čitanja: bira se samo red sa istim nazivom
     if ((await cell.innerText()).replace(/\s+/g, ' ').trim() !== row.name) throw new DmsError(`Red ${row.name} više nije na istom mestu u Arhivi.`);
     await cell.click(); // jedan klik bira red
-    await page.waitForTimeout(1500);
+    // Red je izabran kad ga DMS oboji i to ostane tako 0,3 s; ako se oznaka ne pojavi, posle 2 s odlučuje pitanje „Broj izabranih stavki“
+    for (let t = Date.now(), ok = 0; Date.now() - t < 2000 && ok < 4;) {
+      const a = await activeRows(rows);
+      ok = a.length === 1 && a[0] === row.index ? ok + 1 : 0;
+      await page.waitForTimeout(100);
+    }
     const dl = page.waitForEvent('download', { timeout: 90_000 }).catch(() => null);
     await page.getByRole('button', { name: /preuzmi pdf/i }).first().click();
     await question.waitFor({ state: 'visible', timeout: 15_000 }).catch(() => {});
     if (!await question.isVisible()) return dl;
     // Broj u pitanju ume da stigne sa zakašnjenjem
     let selected = await count();
-    for (let i = 0; i < 6 && selected !== 1; i++) { await page.waitForTimeout(500); selected = await count(); }
+    for (let i = 0; i < 40 && selected !== 1; i++) { await page.waitForTimeout(100); selected = await count(); }
     const dialog = page.locator('.modal:visible, [role=dialog]:visible, .rz-dialog:visible').filter({ has: question }).first();
     const scope = (await dialog.count()) ? dialog : page;
     if (selected === 1) {
@@ -302,58 +387,85 @@ const pageLayout = (page: Page) => page.evaluate(() => {
   ].join('\n');
 });
 
-/**
- * Preuzima račun za zadati mesec (podrazumevano sledeći koji fali). Vraća null ako ga u DMS-u još nema.
- * debugDir: ako je zadat, tamo se čuvaju snimci ekrana kad nešto pođe naopako.
- */
-export async function fetchFromDms(opts: { target?: { year: number; month: number }; visible?: boolean; log?: Log; debugDir?: string } = {}): Promise<DmsInvoice | null> {
+export interface FetchOptions {
+  target?: { year: number; month: number };
+  visible?: boolean;
+  log?: Log;
+  /** Ako je zadat, tamo se čuva snimak ekrana kad nešto pođe naopako */
+  debugDir?: string;
+}
+
+/** Preuzima račun za zadati mesec (podrazumevano sledeći koji fali). Vraća null ako ga u DMS-u još nema. */
+export async function fetchFromDms(opts: FetchOptions = {}): Promise<DmsInvoice | null> {
   if (!dmsConfigured()) throw new DmsError('DMS nalog nije podešen (DMS_USER / DMS_PASS u .env).');
   const lines: string[] = [];
   const log: Log = l => { lines.push(`${new Date().toISOString()} ${l}`); opts.log?.(l); };
+  // Trajanje po delovima, da se vidi gde odlazi vreme
+  const spent: string[] = [];
+  let mark = Date.now();
+  const lap = (what: string) => { spent.push(`${what} ${((Date.now() - mark) / 1000).toFixed(1)} s`); mark = Date.now(); };
   const target = opts.target || nextMissingMonth();
   log(`Traži se račun za ${ml(target.year, target.month)}`);
   const browser = await launch(!!opts.visible);
-  const context = await browser.newContext({ locale: 'sr-RS', viewport: { width: 1600, height: 1000 }, acceptDownloads: true });
-  await context.addInitScript('window.__name = (f) => f;'); // tsx pomoćna funkcija u kodu koji ide u stranicu
-  const page = await context.newPage();
-  page.setDefaultTimeout(30_000);
+  let page: Page | undefined;
   try {
-    await login(page, log);
-    const { rows, invoices, nameCol } = await openArchive(page, log);
-    // Račun za mesec M nastaje posle kraja meseca M
-    const from = Date.UTC(target.year, target.month, 1);
-    const candidates = invoices.filter(r => r.createdTs >= from).sort((a, b) => a.createdTs - b.createdTs).slice(0, MAX_TRIES);
-    if (!candidates.length) { log(`U DMS-u još nema računa za ${ml(target.year, target.month)}`); return null; }
-    let current = { rows, invoices };
-    for (const [n, row] of candidates.entries()) {
-      log(`Preuzima se dokument ${row.name} (u DMS-u od ${row.created.split(' ')[0]})`);
-      // Za svaki sledeći pokušaj Arhiva se otvara iznova, da prethodno izabran red ne ostane izabran
-      if (n > 0) current = await openArchive(page, log);
-      const fresh = current.invoices.find(r => r.name === row.name && r.created === row.created);
+    const context = await browser.newContext({ locale: 'sr-RS', viewport: { width: 1600, height: 1000 }, acceptDownloads: true });
+    await context.addInitScript('window.__name = (f) => f;'); // tsx pomoćna funkcija u kodu koji ide u stranicu
+    page = await context.newPage();
+    page.setDefaultTimeout(30_000);
+    const linkQuiet = trackLink(page);
+    lap('pregledač');
+    await login(page, linkQuiet, log);
+    lap('prijava');
+    log('Prijava je uspela, otvara se Arhiva');
+    let archive = await openArchive(page, log);
+    lap('Arhiva i pretraga');
+    let used = false; // da li je u ovom spisku već nešto preuzimano
+    const take = async (row: DmsRow): Promise<Buffer> => {
+      if (used) archive = await sameArchive(page!, archive, log);
+      used = true;
+      const fresh = archive.invoices.find(r => r.name === row.name && r.created === row.created);
       if (!fresh) throw new DmsError(`Red ${row.name} više nije u Arhivi.`);
-      const { fileName, pdf } = pdfFromZip(await downloadRow(page, current.rows, fresh, nameCol, log), log);
-      const cover = await readCover(pdf);
-      if (!cover) { log(`Dokument ${row.name} nije račun za električnu energiju, proverava se sledeći`); continue; }
-      log(`   ${fileName}: račun ${cover.number} za ${cover.month}/${cover.year}`);
-      if ((cover.year * 12 + cover.month) < (target.year * 12 + target.month)) log(`Dokument ${row.name} je račun za ${ml(cover.year, cover.month)}, proverava se sledeći`);
-      const diff = (cover.year * 12 + cover.month) - (target.year * 12 + target.month);
-      if (diff === 0) log(`Pronađen je račun br. ${cover.number} za ${ml(cover.year, cover.month)}`);
-      if (diff === 0) return { ...cover, fileName, pdf, sha256: crypto.createHash('sha256').update(pdf).digest('hex'), dmsName: row.name, dmsCreated: row.created };
-      if (diff > 0) { log(`U DMS-u nema računa za ${ml(target.year, target.month)}; sledeći dostupan je za ${ml(cover.year, cover.month)}`); return null; }
-    }
-    log(`Račun za ${ml(target.year, target.month)} nije pronađen među ${candidates.length} proverenih dokumenata`);
-    return null;
+      return downloadRow(page!, archive.rows, fresh, archive.nameCol, log);
+    };
+    const inv = await findMonth(target, archive.invoices, take, log);
+    lap('preuzimanje i provera');
+    return inv;
   } catch (err) {
     if (opts.debugDir) {
-      fs.mkdirSync(opts.debugDir, { recursive: true });
-      await page.screenshot({ path: path.join(opts.debugDir, 'greska.png'), fullPage: true }).catch(() => {});
-      const layout = await pageLayout(page).catch(e => 'raspored nije pročitan: ' + (e as Error).message);
+      try { fs.mkdirSync(opts.debugDir, { recursive: true }); } catch { /* snimak nije obavezan */ }
+      await page?.screenshot({ path: path.join(opts.debugDir, 'greska.png'), fullPage: true }).catch(() => {});
+      const layout = page ? await pageLayout(page).catch(e => 'raspored nije pročitan: ' + (e as Error).message) : '';
       try { fs.writeFileSync(path.join(opts.debugDir, 'greska.txt'), [...lines, 'GREŠKA: ' + (err as Error).message, '', layout].join('\n')); } catch { /* zapis nije obavezan */ }
     }
     throw err instanceof DmsError ? err : new DmsError((err as Error).message.split('\n')[0]);
   } finally {
     // Zatvaranje pregledača briše i njegov privremeni folder sa preuzimanjima
-    await context.close().catch(() => {});
-    await browser.close();
+    await browser.close().catch(() => {});
+    log('   trajanje: ' + spent.join(', '));
   }
+}
+
+/** Nalazi račun za jedan mesec među redovima Arhive: preuzima od starijeg ka novijem dok naslovna strana ne pokaže traženi mesec */
+async function findMonth(target: { year: number; month: number }, invoices: DmsRow[], take: (row: DmsRow) => Promise<Buffer>, log: Log): Promise<DmsInvoice | null> {
+  // Račun za mesec M nastaje posle kraja meseca M
+  const from = Date.UTC(target.year, target.month, 1);
+  const candidates = invoices.filter(r => r.createdTs >= from).sort((a, b) => a.createdTs - b.createdTs).slice(0, MAX_TRIES);
+  if (!candidates.length) { log(`U DMS-u još nema računa za ${ml(target.year, target.month)}`); return null; }
+  for (const row of candidates) {
+    log(`Preuzima se dokument ${row.name} (u DMS-u od ${row.created.split(' ')[0]})`);
+    const { fileName, pdf } = pdfFromZip(await take(row), log);
+    const cover = await readCover(pdf);
+    if (!cover) { log(`Dokument ${row.name} nije račun za električnu energiju, proverava se sledeći`); continue; }
+    log(`   ${fileName}: račun ${cover.number} za ${cover.month}/${cover.year}`);
+    const diff = (cover.year * 12 + cover.month) - (target.year * 12 + target.month);
+    if (diff === 0) {
+      log(`Pronađen je račun br. ${cover.number} za ${ml(cover.year, cover.month)}`);
+      return { ...cover, fileName, pdf, sha256: crypto.createHash('sha256').update(pdf).digest('hex'), dmsName: row.name, dmsCreated: row.created };
+    }
+    if (diff > 0) { log(`U DMS-u nema računa za ${ml(target.year, target.month)}; sledeći dostupan je za ${ml(cover.year, cover.month)}`); return null; }
+    log(`Dokument ${row.name} je račun za ${ml(cover.year, cover.month)}, proverava se sledeći`);
+  }
+  log(`Račun za ${ml(target.year, target.month)} nije pronađen među ${candidates.length} proverenih dokumenata`);
+  return null;
 }

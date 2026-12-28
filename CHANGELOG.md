@@ -13,6 +13,10 @@ Verzija se vidi na platformi (bočna traka i Kontrolna tabla → informacije o s
 
 ## [Neobjavljeno]
 
+## [1.4.1.1] - 2026-12-28
+
+- **EPS, brže preuzimanje računa iz DMS-a:** umesto fiksnih pauza alat nastavlja čim se stranica stvarno učita, red označi i stigne broj stavki. Kad je PIB EPS-a već u zapamćenoj pretrazi i svi redovi su od EPS-a, pretraga se ne šalje ponovo. Sve provere ostaju (PIB, tačno jedna stavka, mesec sa naslovne strane).
+
 ## [1.4.1] - 2026-12-28
 
 - **EPS POTROŠNJA, mašine: radni centri iz NAV-a.** Svaka mašina ima RC šifru i naziv (tabela „Mašine uporedo“, prozor „Raspored mašina“, Uni AI), uz oznaku kad šifra nije potvrđena.

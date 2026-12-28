@@ -118,13 +118,13 @@ Služio je za probu dok DMS nije bio povezan: na poziv je davao poslednji „izd
 Moj-DMS (`https://dms2.moj-eracun.rs`) nema API za račune, a napravljen je kao Blazor Server aplikacija (ekran ide kroz jednu stalnu vezu), pa nema zahteva koji bi se ponovili. Zato portal vodi pregledač bez prozora (`playwright-core`), kao korisnik. Kod: `src/services/eps/epsDmsSource.ts`.
 
 1. Prijava nalogom iz `.env`: `DMS_USER`, `DMS_PASS` (vrednosti se ne ispisuju).
-2. Arhiva: brišu se filteri po kolonama, a u pretragu se **uvek** upisuje PIB EPS-a (`DMS_EPS_PIB`, podrazumevano 103920327), jer nalog koriste i drugi ljudi. Polje za pretragu je ono neposredno iznad vidljivog dela tabele (panel „Filteri“ desno ima svoja polja i ne dira se). Pre upisa se čeka da se Arhiva učita (najduže 25 s), a upis se proverava i ponavlja do 4 puta ako ga stranica obriše. Čeka se da se rezultati smire (isti broj redova 3 s, najduže 60 s). Snimak poslednje greške: `data/dms-proba/greska.png`.
+2. Arhiva: brišu se filteri po kolonama, a u pretragu se **uvek** upisuje PIB EPS-a (`DMS_EPS_PIB`, podrazumevano 103920327), jer nalog koriste i drugi ljudi. Polje za pretragu je ono neposredno iznad vidljivog dela tabele (panel „Filteri“ desno ima svoja polja i ne dira se). Pre upisa se čeka da se Arhiva učita (najduže 45 s), a upis se proverava i ponavlja do 4 puta ako ga stranica obriše. Čekanja su opisana u 7c. Snimak poslednje greške: `data/dms-proba/greska.png`.
 3. Traži se **sledeći mesec koji fali platformi** (posle poslednjeg proknjiženog). Račun za mesec M nastaje posle kraja meseca M, pa se probaju redovi „Ulazni račun“ sa PIB-om partnera EPS-a, kreirani od 1. u mesecu M+1, od starijeg ka novijem (najviše 5).
 4. Red se bira jednim klikom, „Preuzmi PDF“, potvrda „Broj izabranih stavki: 1 … DA“ (ako nije tačno 1, otkazuje se). Stiže ZIP u kome je još jedan ZIP sa više PDF-ova (račun, nalozi, mejlovi); uzima se onaj sa `_racun` u imenu (stariji paketi `…_racun.pdf`, noviji `…_racun-1.pdf`). ZIP se odmah po čitanju trajno briše sa servera; raspakivanje ide u memoriji.
 5. Mesec i broj se proveravaju sa naslovne strane; ako to nije traženi mesec, proba se sledeći red. Ako je sledeći već kasniji mesec, javlja se da računa još nema.
 6. PDF ide u postojeći prijem (izvor `dms`): čitanje, provere, knjiženje; isti PDF se ne prima dva puta.
 
-Ekran „Računi za struju“: dugme **„Preuzmi sledeći račun“** pokreće preuzimanje u pozadini (20–60 s; proxy ispred servera ne čeka toliko), traka izvora pokazuje koji mesec se traži, korake preuzimanja sa vremenom (loader se okreće dok traje preuzimanje i čitanje) i ishod poslednjeg preuzimanja. Tehnički detalji (sadržaj ZIP-a i sl.) idu samo u log servera i u probu.
+Ekran „Računi za struju“: dugme **„Preuzmi sledeći račun“** pokreće preuzimanje u pozadini (10–60 s; proxy ispred servera ne čeka toliko), traka izvora pokazuje koji mesec se traži, korake preuzimanja sa vremenom (loader se okreće dok traje preuzimanje i čitanje) i ishod poslednjeg preuzimanja. Tehnički detalji (sadržaj ZIP-a i sl.) idu samo u log servera i u probu.
 
 2026-12-18: na dev-u su obrisani svi računi osim januara (januar je označen kao račun iz DMS-a), da se ostali preuzmu iz DMS-a jedan po jedan; kopija baze i PDF-ova pre brisanja je u `data/backups/eps_pre_brisanja_2026-12-18/`.
 
@@ -144,6 +144,15 @@ Sistem → Automatski servisi → „EPS: preuzimanje računa za struju iz DMS-a
 - Mail (`epsNotify.ts`): kad servis preuzme nov račun i čitanje se završi, šalje se na primaoce upisane u servisu (broj, kWh, iznos, dospeće, ili da je potrebna provera). Bez primalaca se ne šalje; ne šalje se ni za dugme „Preuzmi sledeći račun“.
 - Ručno pokretanje iz liste servisa ide uvek. Kod: `runScheduledDmsFetch` u `src/services/eps/epsIntake.ts`.
 - Radi samo gde je uključen raspored (`SCHEDULER_ENABLED`), tj. na produkciji; na dev-u samo ručno.
+
+### 7c. Brže preuzimanje (2026-12-28)
+
+- Bez fiksnih pauza. Prijava: čeka se da se smiri stalna veza stranice (Blazor), pa se proverava da su polja ostala popunjena. Spisak: gotov je kad nema oznake učitavanja (`.dms-spinner`, red „Loading...“) i 0,5 s se ništa ne menja; posle pretrage svi redovi moraju da imaju PIB EPS-a, a bez tog dokaza važi staro pravilo (3 s bez promene). Red: čeka se da ga DMS oboji (`table-active`).
+- DMS pamti poslednju pretragu naloga. Ako je PIB već u polju, svi redovi su od EPS-a i nema filtera po kolonama, pretraga se ne šalje ponovo.
+- Preuzima se jedan račun po kliku (odluka korisnika 2026-12-28; preuzimanje svih meseci odjednom je probano i izbačeno).
+- Trajanje po delovima piše u logu servera (`[EPS] DMS trajanje: …`).
+- Provera sa namernim greškama, bez pravog DMS-a: `npx tsx scripts/dms/proba-stranica.ts` (slučajeva: 21).
+- Pretraživač Obscura (v0.3.0) nije uveden: nema pravi WebSocket ni preuzimanje fajlova (prijave 1038 i 1541 na GitHub-u), a pokretanje Chrome-a je ionako oko 0,35 s na produkciji.
 
 ## 8. Ekrani i dozvole
 
