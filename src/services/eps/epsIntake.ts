@@ -26,7 +26,7 @@ export function sourceKind(): 'dms' | null {
   return dmsConfigured() ? 'dms' : null;
 }
 
-/* ---------- DMS: preuzimanje traje 20–60 s (pregledač u pozadini), pa se prati stanje ---------- */
+/* ---------- DMS: preuzimanje traje 10–60 s (pregledač u pozadini), pa se prati stanje ---------- */
 interface DmsStep { at: string; text: string }
 interface DmsRun { running: boolean; startedAt: string | null; finishedAt: string | null; ok: boolean | null; message: string | null; steps: DmsStep[] }
 const dmsRun: DmsRun = { running: false, startedAt: null, finishedAt: null, ok: null, message: null, steps: [] };
@@ -38,7 +38,7 @@ async function fetchFromDmsSource(by: string): Promise<ReceiveResult> {
   Object.assign(dmsRun, { running: true, startedAt: new Date().toISOString(), finishedAt: null, ok: null, message: null, steps: [] });
   // Na ekran idu samo glavni koraci; tehnički detalji (red počinje razmakom) samo u log servera
   const log = (line: string) => {
-    if (/^\s/.test(line)) return;
+    if (/^\s/.test(line)) { if (/trajanje:/.test(line)) console.log('[EPS] DMS' + line.replace(/\s+/, ' ')); return; }
     dmsRun.steps.push({ at: new Date().toISOString(), text: line.trim() });
     if (dmsRun.steps.length > 40) dmsRun.steps.shift();
   };
@@ -168,7 +168,7 @@ function receiveAndStart(source: 'dms' | 'otpremanje', fileName: string, pdf: Bu
 export async function fetchLatest(by: string): Promise<ReceiveResult> {
   if (active !== null) throw new EpsError('Jedan račun se već čita. Sačekajte da se završi.', 409);
   if (sourceKind() !== 'dms') throw new EpsError('Izvor računa (DMS nalog) nije podešen na ovom serveru.', 503);
-  // Traje 20–60 s, a proxy ispred servera ne čeka toliko: radi u pozadini, ekran prati stanje preko sourceState()
+  // Traje 10–60 s, a proxy ispred servera ne čeka toliko: radi u pozadini, ekran prati stanje preko sourceState()
   if (dmsRun.running) throw new EpsError('Preuzimanje iz DMS-a je već u toku. Sačekajte da se završi.', 409);
   void fetchFromDmsSource(by).catch(() => {});
   const next = nextMissingMonth();
