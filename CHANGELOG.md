@@ -13,6 +13,10 @@ Verzija se vidi na platformi (bočna traka i Kontrolna tabla → informacije o s
 
 ## [Neobjavljeno]
 
+## [1.4.1.3] - 2026-12-29
+
+- **EPS, jasniji naslovi kartica:** „Mašine i računi“: Raspodela potrošnje na brojilu. „Potrošnja mašina“: Ključni nalazi, Rad mašina po satima i danima, Uporedni pregled mašina. „Analiza potrošnje“: Ključni nalazi iz računa, Uzroci promene iznosa računa, Simulacija uštede. Menjaju se samo tekstovi.
+
 ## [1.4.1.2] - 2026-12-29
 
 - **EPS, ispravljena stara potrošnja za Bugarsku i Farbaru:** merači ove dve mašine su do popravke 28.12.2026. bili pogrešno povezani. Potrošnja, snaga, sati rada i cos φ iz tog perioda sada su procenjeni iz faze koja je merila ispravno i označeni kao „procena“ na ekranima „Potrošnja mašina“ i „Mašine i računi“ i u AI alatu. Izvorni SCADA zapisi se ne menjaju.
