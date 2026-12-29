@@ -145,18 +145,18 @@
         ${card('Prosek na dan', `${num(t.perDay)} kWh`, trend ? `${full(trend.to)} ${signed(trend.change * 100, v => num(v))} % prema prethodnom` : `${t.days} dana`)}
         ${card('Prekomerna reaktivna i snaga', `${rsd(t.avoidable)} RSD`, `${t.avoidable ? `reaktivna ${rsd(t.reactive)}, snaga ${rsd(t.overPower)}; ` : ''}sa akcizom, bez PDV-a`, t.avoidable ? 'ea-card-bad' : '')}
       </div>
-      ${d.findings.length ? panel('Šta se vidi iz računa', 'Iznosi su za izabrani period, bez PDV-a, sa akcizom', `<div class="ea-findings">${d.findings.map(findingHtml).join('')}</div>`) : ''}
+      ${d.findings.length ? panel('Ključni nalazi iz računa', 'Iznosi su za izabrani period, bez PDV-a, sa akcizom', `<div class="ea-findings">${d.findings.map(findingHtml).join('')}</div>`) : ''}
       ${panel('Struktura računa', 'Udeo pojedinih stavki u ukupnom iznosu računa za izabrani period', hundredHtml(t))}
       <div class="cu-grid2 ea-grid">
         ${panel('Potrošnja po mesecima', 'Viša i niža tarifa', '<div id="ea-use"></div>', seg('use', [['kwh', 'kWh'], ['day', 'kWh na dan']]))}
         ${panel('Trošak po mesecima', 'Od čega se sastoji račun', '<div id="ea-cost"></div>', seg('cost', [['rsd', 'RSD'], ['unit', 'RSD po kWh']]))}
-        ${panel('Zašto se račun promenio', 'Razlika u odnosu na prethodni mesec', '<div id="ea-why"></div>', d.changes.length ? seg('why', [['causes', 'Po uzroku'], ['sites', 'Po mestu']]) : '')}
+        ${panel('Uzroci promene iznosa računa', 'Razlika u odnosu na prethodni mesec', '<div id="ea-why"></div>', d.changes.length ? seg('why', [['causes', 'Po uzroku'], ['sites', 'Po mestu']]) : '')}
         ${panel('Prekomerna reaktivna energija', 'RSD mesečno, bez PDV-a, sa akcizom', '<div id="ea-reactive"></div>')}
       </div>
       ${panel('Mapa mernih mesta', 'Svako merno mesto kroz mesece', '<div id="ea-map"></div>', seg('metric', Object.entries(METRICS).map(([k, m]) => [k, m.label])))}
       <div class="cu-grid2 ea-grid">
         ${panel('Odobrena i iskorišćena snaga', 'Najveća izmerena snaga u periodu prema snazi koja se plaća', powerHtml())}
-        ${panel('Šta ako', 'Koliko bi izabrani period bio jeftiniji, bez PDV-a', scenarioHtml())}
+        ${panel('Simulacija uštede', 'Koliko bi izabrani period bio jeftiniji, bez PDV-a', scenarioHtml())}
       </div>
       ${panel('Merna mesta uporedo', 'Zbir za izabrani period. Ukupno je sa PDV-om, a prekomerne stavke bez PDV-a, sa akcizom.', sitesHtml())}`;
     drawUse(); drawCost(); drawWhy(); drawReactive(); drawMap(); drawScenario();

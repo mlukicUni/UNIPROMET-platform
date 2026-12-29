@@ -195,17 +195,17 @@
         ${card('Noću i vikendom', `${num(t.offKwh)} kWh`, `${num(t.timedKwh ? t.offKwh / t.timedKwh * 100 : 0)} % potrošnje (noć je 22–06 h)`, t.timedKwh && t.offKwh / t.timedKwh > 0.2 ? 'eps-card-warn' : '')}
         ${card('Najveća istovremena snaga', peak && peak.peakKw ? `${num(peak.peakKw)} kW` : '—', peak && peak.peakKw ? `${esc(peak.name)}, ${dt(peak.peakAt)}` : '')}
       </div>
-      ${d.findings.length ? panel('Šta se vidi', 'Za izabrani period i brojilo', `<div class="ea-findings">${d.findings.map(f => `<div class="ea-finding is-${f.level}"><i data-lucide="${esc(f.icon)}"></i><div><b>${esc(f.title)}</b><p>${esc(f.text)}</p></div></div>`).join('')}</div>`) : ''}
+      ${d.findings.length ? panel('Ključni nalazi', 'Za izabrani period i brojilo', `<div class="ea-findings">${d.findings.map(f => `<div class="ea-finding is-${f.level}"><i data-lucide="${esc(f.icon)}"></i><div><b>${esc(f.title)}</b><p>${esc(f.text)}</p></div></div>`).join('')}</div>`) : ''}
       ${panel('Potrošnja kroz vreme', 'kWh po danu ili mesecu; pet najvećih potrošača posebno, ostale mašine zajedno' + (t.lateKwh >= 1 ? `. Bez ${num(t.lateKwh)} kWh izbrojanih tokom prekida zapisa` : ''), '<div id="em-daily"></div>',
         `<div class="em-tools">${seg(U, 'stack', [['machine', 'Po mašini'], ['meter', 'Po brojilu']])}${seg(U, 'group', [['auto', 'Automatski'], ['day', 'Dan'], ['month', 'Mesec']])}</div>`)}
       <div class="cu-grid2 ea-grid">
         ${panel('Udeo mašina', `Koliko je koja mašina potrošila od ukupno ${num(t.kwh)} kWh`, rankHtml(used))}
         ${panel('Opterećenje brojila', 'Najveći zbir snaga mašina u istoj četvrt sata, po danu, prema odobrenoj snazi', '<div id="em-peak"></div>')}
       </div>
-      ${panel('Kada mašine rade', 'Prosečna snaga po satu dana, ili kWh po danu', '<div id="em-heat"></div>',
+      ${panel('Rad mašina po satima i danima', 'Prosečna snaga po satu dana, ili kWh po danu', '<div id="em-heat"></div>',
         `<div class="em-tools">${seg(U, 'heat', [['hours', 'Po satima'], ['days', 'Po danima']])}<span id="em-hourkind">${seg(U, 'hourKind', [['work', 'Pon–pet'], ['weekend', 'Vikend']])}</span></div>`)}
-      ${panel('Mašine uporedo', 'Zbir za izabrani period. Klik na naslov kolone menja redosled.', '<div id="em-table"></div>')}
-      <p class="ea-foot">Potrošnja je zbir zapisa na 15 minuta iz PowerStudio-a. Kad brojilo ne šalje zapise, potrošnja se vidi tek iz stanja brojila posle prekida; takvi prekidi su navedeni u delu „Šta se vidi“. Proseci se računaju samo za vreme za koje zapisi postoje. „Radi“ znači snagu iznad 15 % najveće snage te mašine (a bar 0,3 kW).</p>`;
+      ${panel('Uporedni pregled mašina', 'Zbir za izabrani period. Klik na naslov kolone menja redosled.', '<div id="em-table"></div>')}
+      <p class="ea-foot">Potrošnja je zbir zapisa na 15 minuta iz PowerStudio-a. Kad brojilo ne šalje zapise, potrošnja se vidi tek iz stanja brojila posle prekida; takvi prekidi su navedeni u delu „Ključni nalazi“. Proseci se računaju samo za vreme za koje zapisi postoje. „Radi“ znači snagu iznad 15 % najveće snage te mašine (a bar 0,3 kW).</p>`;
     $('em-table').innerHTML = machineTableHtml();
     drawDaily(); drawPeak(); drawHeat();
     icons();
@@ -517,7 +517,7 @@
         ${card('Trošak mašina', `${num(machineCost)} RSD`, 'procena: kWh mašine × cena kWh, bez PDV-a')}
       </div>
       <div class="cu-grid2 ea-grid">
-        ${panel('Na šta ode struja sa brojila', 'kWh sa računa: mašine iz SCADA-e i razlika koja nije merena u SCADA-i', splitHtml(m))}
+        ${panel('Raspodela potrošnje na brojilu', 'kWh sa računa: mašine iz SCADA-e i razlika koja nije merena u SCADA-i', splitHtml(m))}
         ${panel('Trošak po mašini', `Procena za ${monthFull(month.ym)}, bez PDV-a`, costHtml(m))}
       </div>
       ${panel('Kroz mesece', `${esc(m.name)}: kWh sa računa podeljeni na mašine i razliku koja nije merena u SCADA-i. Zvezdica (*): SCADA ne pokriva ceo period`, '<div id="emc-months"></div>')}
