@@ -237,14 +237,28 @@ export async function searchCameraRecordings(
 
   const segments: PlaybackSegment[] = [];
 
-  for (const m of timeSpans) {
-    const sIso = m[1].trim();
-    const eIso = m[2].trim();
+  // Snimač vraća cele segmente, i kad počinju pre ili se završavaju posle traženog dana.
+  // Zato se odsecaju na granice dana, inače traka i puštanje koriste sate susednog dana.
+  const dayStartMs = new Date(startTime).getTime();
+  const dayEndMs = new Date(endTime).getTime();
 
-    const dStart = new Date(sIso);
-    const dEnd = new Date(eIso);
+  for (const m of timeSpans) {
+    let sIso = m[1].trim();
+    let eIso = m[2].trim();
+
+    let dStart = new Date(sIso);
+    let dEnd = new Date(eIso);
 
     if (!isNaN(dStart.getTime()) && !isNaN(dEnd.getTime())) {
+      if (dEnd.getTime() <= dayStartMs || dStart.getTime() >= dayEndMs) continue;
+      if (dStart.getTime() < dayStartMs) {
+        sIso = startTime;
+        dStart = new Date(sIso);
+      }
+      if (dEnd.getTime() > dayEndMs) {
+        eIso = endTime;
+        dEnd = new Date(eIso);
+      }
       const durSec = Math.max(0, Math.round((dEnd.getTime() - dStart.getTime()) / 1000));
       const sHour = dStart.getUTCHours() + dStart.getUTCMinutes() / 60 + dStart.getUTCSeconds() / 3600;
       const eHour = dEnd.getUTCHours() + dEnd.getUTCMinutes() / 60 + dEnd.getUTCSeconds() / 3600;
