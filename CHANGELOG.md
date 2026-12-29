@@ -13,6 +13,10 @@ Verzija se vidi na platformi (bočna traka i Kontrolna tabla → informacije o s
 
 ## [Neobjavljeno]
 
+## [1.4.1.4] - 2026-12-29
+
+- **Video nadzor, arhiva:** kamere koje snimaju neprekidno (npr. „CI - unutra 9“) za današnji dan su prikazivale samo kratak period uveče, koji se još nije ni desio, i puštanje je kretalo od jučerašnjeg snimka. Snimač vraća ceo segment i kad počinje prethodnog dana; sada se segmenti odsecaju na granice izabranog dana.
+
 ## [1.4.1.3] - 2026-12-29
 
 - **EPS, jasniji naslovi kartica:** „Mašine i računi“: Raspodela potrošnje na brojilu. „Potrošnja mašina“: Ključni nalazi, Rad mašina po satima i danima, Uporedni pregled mašina. „Analiza potrošnje“: Ključni nalazi iz računa, Uzroci promene iznosa računa, Simulacija uštede. Menjaju se samo tekstovi.
