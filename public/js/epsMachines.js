@@ -158,7 +158,7 @@
     machines.forEach(x => {
       const same = x.line ? machines.filter(y => y.line === x.line) : [];
       if (same.length < 2) out.push(x);
-      else if (same[0] === x) out.push({ label: x.line, unconfirmed: same.some(y => y.unconfirmed), kwh: same.reduce((a, y) => a + y.kwh, 0), cost: x.cost === null ? null : same.reduce((a, y) => a + y.cost, 0), partsText: same.map(y => `${y.label} ${num(y.kwh)}`).join(' + ') });
+      else if (same[0] === x) out.push({ label: x.line, unconfirmed: same.some(y => y.unconfirmed), estimated: same.some(y => y.estimated), kwh: same.reduce((a, y) => a + y.kwh, 0), cost: x.cost === null ? null : same.reduce((a, y) => a + y.cost, 0), partsText: same.map(y => `${y.label} ${num(y.kwh)}`).join(' + ') });
     });
     return out.sort((a, b) => b.kwh - a.kwh);
   }
@@ -214,7 +214,7 @@
   function rankHtml(list) {
     const max = Math.max(...list.map(x => x.kwh), 1);
     return `<div class="em-rank">${list.map((x, i) => `<div class="em-rank-row" title="${esc(x.label)}: ${num(x.kwh)} kWh">
-      <span>${esc(x.label)}${x.unconfirmed ? ' <em class="em-q" title="Raspored nije potvrđen">?</em>' : ''}<small>${esc(x.partLabels ? x.partLabels.join(' + ') : x.line || x.plant)}</small></span>
+      <span>${esc(x.label)}${x.unconfirmed ? ' <em class="em-q" title="Raspored nije potvrđen">?</em>' : ''}<small>${x.estTo ? 'procena · ' : ''}${esc(x.partLabels ? x.partLabels.join(' + ') : x.line || x.plant)}</small></span>
       <div class="em-rank-bar"><i style="width:${x.kwh / max * 100}%;background:${i < 5 ? C[i] : REST}"></i></div><b>${num(x.kwh)}</b><em>${num(x.share * 100, 1)} %</em></div>`).join('')}</div>`;
   }
 
@@ -358,7 +358,7 @@
       const parts = x.parts, open = parts && U.open[x.label];
       const name = parts
         ? `<button type="button" class="em-line-btn" data-em-line="${esc(x.label)}" aria-expanded="${!!open}"><i data-lucide="${open ? 'chevron-down' : 'chevron-right'}"></i><b>${esc(x.label)}</b></button><div class="cu-sub">${esc(x.plant)} · zbir: ${esc(x.partLabels.join(' + '))}</div>`
-        : `<b>${esc(x.label)}</b>${x.unconfirmed ? ` <span class="eps-tag eps-warn" title="${esc(x.note)}">nepotvrđeno</span>` : ''}<div class="cu-sub">${esc([x.plant, part ? '' : x.line].filter(Boolean).join(' · '))}</div>`;
+        : `<b>${esc(x.label)}</b>${x.unconfirmed ? ` <span class="eps-tag eps-warn" title="${esc(x.note)}">nepotvrđeno</span>` : ''}${x.estTo ? ' <span class="eps-tag eps-warn" title="Merač je do popravke 28.12.2026. bio pogrešno povezan; potrošnja je procenjena">procena</span>' : ''}<div class="cu-sub">${esc([x.plant, part ? '' : x.line].filter(Boolean).join(' · '))}</div>`;
       const lost = x.silence === 'kvar';
       return `<tr class="${part ? 'em-part' : ''} ${x.kwh || lost ? '' : 'em-dim'}"><td>${name}${rc(x)}</td>
         <td>${esc(meterName(x.meter))}<div class="cu-sub">${esc(x.meter || '')}</div></td>
@@ -506,6 +506,7 @@
     const machineCost = m.machines.reduce((a, x) => a + (x.cost || 0), 0);
     $('emc-body').innerHTML = `
       ${partial ? `<div class="ea-note is-warn"><i data-lucide="triangle-alert"></i><span>SCADA podaci u celosti pokrivaju ${month.coveredDays} od ${month.days} dana obračunskog perioda${month.scadaFrom ? ` (zapisi postoje od ${dayFull(month.scadaFrom)})` : ''}. Zbir mašina je zato manji od stvarnog, a razlika do računa veća.</span></div>` : ''}
+      ${m.machines.some(x => x.estimated) ? `<div class="ea-note"><i data-lucide="calculator"></i><span>Potrošnja je procenjena: ${esc(m.machines.filter(x => x.estimated).map(x => x.label).join(', '))}. Merači su do popravke 28.12.2026. bili pogrešno povezani, pa je potrošnja izračunata iz faze koja je merila ispravno.</span></div>` : ''}
       ${m.missing.length ? `<div class="ea-note is-warn"><i data-lucide="unplug"></i><span>Potrošnja nedostaje zbog kvara brojila: ${esc(m.missing.map(x => `${x.label} (poslednji zapis ${dt(x.lastTs)})`).join(', '))}. Potrošnja tih mašina bez zapisa je u delu „Nije mereno u SCADA-i“.</span></div>` : ''}
       ${m.unplaced.length ? `<div class="ea-note is-warn"><i data-lucide="unlink"></i><span>Nije u zbiru: ${esc(m.unplaced.map(l => `${l.label} ${num(l.kwh)} kWh`).join(', '))}. Prekid zapisa (${esc(m.unplaced.map(l => `${dt(l.from)} – ${dt(l.to)}`).join('; '))}) prelazi granicu obračuna, pa se ne zna koliki deo pripada ovom računu.</span></div>` : ''}
       <div class="cu-cards ea-cards">
@@ -543,7 +544,7 @@
   function costHtml(m) {
     const list = m.machines.filter(x => x.kwh > 0), max = Math.max(...list.map(x => x.cost || 0), 1);
     if (!list.length) return '<div class="ar-tree-empty">Mašine na ovom brojilu nisu trošile u periodu računa.</div>';
-    return `<div class="em-rank">${list.map((x, i) => `<div class="em-rank-row"><span>${esc(x.label)}${x.unconfirmed ? ' <em class="em-q" title="Raspored nije potvrđen">?</em>' : ''}<small title="${esc(x.partsText || '')}">${num(x.kwh)} kWh${x.partsText ? ` (${esc(x.partsText)})` : ''}</small></span>
+    return `<div class="em-rank">${list.map((x, i) => `<div class="em-rank-row"><span>${esc(x.label)}${x.unconfirmed ? ' <em class="em-q" title="Raspored nije potvrđen">?</em>' : ''}<small title="${esc(x.partsText || '')}">${num(x.kwh)} kWh${x.estimated ? ' · procena' : ''}${x.partsText ? ` (${esc(x.partsText)})` : ''}</small></span>
       <div class="em-rank-bar"><i style="width:${(x.cost || 0) / max * 100}%;background:${i < 5 ? C[i] : REST}"></i></div><b>${x.cost !== null ? num(x.cost) : '—'}</b><em>RSD</em></div>`).join('')}</div>`;
   }
 

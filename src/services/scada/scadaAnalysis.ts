@@ -10,6 +10,8 @@ import { liveValues, syncStatus } from './scadaSync';
  * Sve iz zapisa na 15 min (scada_records); dan i sat su lokalni (Europe/Belgrade).
  * Potrošnja je zbir AE. Posle prekida prvi zapis nosi svu energiju izbrojanu tokom prekida (lateEnergy): ona se
  * ne pripisuje danu i satu tog zapisa, a u zbir ulazi samo kad je ceo prekid u traženom periodu.
+ * Potrošnja, snaga i reaktivna se čitaju iz pogleda scada_records_used, u kome su pogrešno povezani merači zamenjeni procenom.
+ * Prekidi (lateEnergy) i poslednji zapisi se čitaju iz izvornih zapisa.
  * ==========================================================================
  */
 
@@ -58,7 +60,7 @@ function silence(d: ScadaDevice, lastTs: number | null, ref: number): Silence {
 /** Kraj lokalnog dana ili poslednji zapis u bazi, šta je ranije */
 const dataEnd = (day: string, newest: number) => Math.min(newest, localDayStart(new Date(Date.parse(day + 'T12:00:00Z') + 86400000).toISOString().slice(0, 10)));
 
-interface Rec { device: string; ts: number; day: string; slot: number; ae: number | null; aeb: number | null; aee: number | null; api: number | null; mdi: number | null; ie: number | null; ce: number | null }
+interface Rec { device: string; ts: number; day: string; slot: number; ae: number | null; aeb: number | null; aee: number | null; api: number | null; mdi: number | null; ie: number | null; ce: number | null; est: number }
 
 /** Snaga preko 1.000 kW po mašini je greška brojila, ne podatak */
 const saneKw = (v: number | null | undefined) => (v !== null && v !== undefined && Math.abs(v) < 1000 ? v : null);
@@ -76,15 +78,16 @@ export function lateEnergy(): Late[] {
   if (lateCache && Date.now() - lateCache.at < 60_000) return lateCache.list;
   const db = getDb();
   const max = new Map((db.prepare('SELECT device, MAX(api) AS kw FROM scada_records WHERE api < 1000 GROUP BY device').all() as { device: string; kw: number }[]).map(r => [r.device, r.kw]));
-  const rows = db.prepare(`SELECT * FROM (SELECT device, ts, day, ae, aee, LAG(ts) OVER w AS pts, LAG(day) OVER w AS pday, LAG(aee) OVER w AS paee
-                           FROM scada_records WINDOW w AS (PARTITION BY device ORDER BY ts)) WHERE pts IS NOT NULL AND (ts - pts > 900 OR ae IS NULL) ORDER BY device, ts`)
-    .all() as { device: string; ts: number; day: string; ae: number | null; aee: number | null; pts: number; pday: string; paee: number | null }[];
+  const rows = db.prepare(`SELECT q.*, EXISTS (SELECT 1 FROM scada_corrections c WHERE c.device = q.device AND c.ts = q.ts) AS est FROM (SELECT device, ts, day, ae, aee, LAG(ts) OVER w AS pts, LAG(day) OVER w AS pday, LAG(aee) OVER w AS paee
+                           FROM scada_records WINDOW w AS (PARTITION BY device ORDER BY ts)) q WHERE pts IS NOT NULL AND (ts - pts > 900 OR ae IS NULL) ORDER BY device, ts`)
+    .all() as { device: string; ts: number; day: string; ae: number | null; aee: number | null; pts: number; pday: string; paee: number | null; est: number }[];
   const list: Late[] = [], dropped = new Map<string, number>();
   for (const r of rows) {
     if (r.aee === null || r.paee === null) continue;
     let jump = 0;
     if (r.ae === null) {
       if (r.aee < r.paee) { dropped.set(r.device, (dropped.get(r.device) || 0) + r.paee - r.aee); continue; }
+      if (r.est && r.ts - r.pts <= 900) continue; // nema prekida, a procena već ima energiju te četvrti
       jump = r.aee - r.paee;
     } else if (r.ts - r.pts > 3600 && r.ae > (max.get(r.device) || 0) / 4 * 1.3 + 2) jump = r.ae;
     if (!jump) continue;
@@ -114,7 +117,7 @@ export function machineUsage(q: { from?: string; to?: string; meter?: string }) 
   const options = { meters: [...meters.values()].map(m => ({ meter: m.meter, name: m.name })), first: status.data.first, last: status.data.last };
   if (!devices.length) return { from, to, days, options, status, empty: true };
 
-  const recs = getDb().prepare(`SELECT device, ts, day, slot, ae, aeb, aee, api, mdi, ie, ce FROM scada_records
+  const recs = getDb().prepare(`SELECT device, ts, day, slot, ae, aeb, aee, api, mdi, ie, ce, est FROM scada_records_used
                                 WHERE day BETWEEN ? AND ? AND device IN (${devices.map(() => '?').join(',')}) ORDER BY device, ts`).all(from, to, ...devices.map(d => d.name)) as Rec[];
   const lastSeen = new Map((getDb().prepare('SELECT device, MAX(ts) AS t FROM scada_records GROUP BY device').all() as { device: string; t: number }[]).map(r => [r.device, r.t]));
   const ref = dataEnd(to, Math.max(0, ...lastSeen.values()));
@@ -147,7 +150,7 @@ export function machineUsage(q: { from?: string; to?: string; meter?: string }) 
     for (const r of list) { r.api = saneKw(r.api); r.mdi = saneKw(r.mdi); if (lateKeys.has(`${r.device}|${r.ts}`)) { r.ae = null; r.ie = null; r.ce = null; } }
     const maxApi = Math.max(0, ...list.map(r => r.api || 0));
     const runAt = Math.max(0.3, maxApi * 0.15); // radi: iznad 15 % sopstvenog maksimuma, a bar 0,3 kW
-    let kwh = 0, ie = 0, ce = 0, apiKwh = 0, runSlots = 0, runKwh = 0, offKwh = 0, peak = 0, peakTs: number | null = null;
+    let kwh = 0, ie = 0, ce = 0, apiKwh = 0, runSlots = 0, runKwh = 0, offKwh = 0, estKwh = 0, estTo: number | null = null, peak = 0, peakTs: number | null = null;
     const byDay = days.map(() => 0), seenDays = new Set<string>();
     const hourWork = Array(24).fill(0), hourWeekend = Array(24).fill(0);
     for (let i = 0; i < list.length; i++) {
@@ -155,6 +158,7 @@ export function machineUsage(q: { from?: string; to?: string; meter?: string }) 
       if (d.continuous && i && r.ts - list[i - 1].ts > SILENT_CONTINUOUS_H * 3600) { outages++; outageHours += (r.ts - list[i - 1].ts) / 3600 - 0.25; }
       if (slots) { const s = slots.get(r.ts) || { kw: 0, ae: 0, run: false }; s.kw += r.api || 0; s.ae += ae; s.run = s.run || (r.api || 0) >= runAt; slots.set(r.ts, s); }
       kwh += ae; ie += r.ie || 0; ce += r.ce || 0; if (r.ae !== null) apiKwh += (r.api || 0) / 4; seenDays.add(r.day);
+      if (r.est) { estKwh += ae; estTo = r.ts; }
       byDay[dayIndex.get(r.day)!] += ae;
       (isWeekend(r.day) ? hourWeekend : hourWork)[Math.floor(r.slot / 4)] += ae;
       if (isWeekend(r.day) || OFF_NIGHT(r.slot)) offKwh += ae;
@@ -171,7 +175,7 @@ export function machineUsage(q: { from?: string; to?: string; meter?: string }) 
     const own = late.filter(l => l.device === d.name), lateKwh = own.filter(l => l.inside).reduce((a, l) => a + l.kwh, 0);
     const gapKwh = own.filter(l => !l.inside).reduce((a, l) => a + l.kwh, 0), gaps = own.length, timedKwh = kwh;
     return {
-      ...devMeta(d), kwh: timedKwh + lateKwh, lateKwh, share: 0, records: list.length, daysWithData: seenDays.size,
+      ...devMeta(d), kwh: timedKwh + lateKwh, lateKwh, estKwh, estTo, share: 0, records: list.length, daysWithData: seenDays.size,
       runHours: runSlots / 4, avgRunKw: runSlots ? runKwh / (runSlots / 4) : null, peakKw: peak || null, peakAt: peakTs,
       cos: kwh > 0 ? kwh / Math.hypot(kwh, ie + ce) : null, ie, ce, capacitive: ce > ie, powerMismatch: timedKwh >= 50 && Math.abs(apiKwh - timedKwh) > timedKwh * 0.2, apiKwh,
       offKwh, offShare: timedKwh ? offKwh / timedKwh : 0, gaps, gapKwh, lastTs: lastSeen.get(d.name) ?? null, silence: silence(d, lastSeen.get(d.name) ?? null, ref), outages, outageHours,
@@ -187,10 +191,10 @@ export function machineUsage(q: { from?: string; to?: string; meter?: string }) 
     const parts = rows.filter(r => r.line === line), sum = (f: (r: typeof parts[number]) => number) => parts.reduce((a, r) => a + f(r), 0);
     let runSlots = 0, runKwh = 0, peak = 0, peakAt: number | null = null;
     for (const [ts, s] of slots) { if (s.run) { runSlots++; runKwh += s.ae; } if (s.kw > peak) { peak = s.kw; peakAt = ts; } }
-    const kwh = sum(r => r.kwh), lateKwh = sum(r => r.lateKwh), timed = kwh - lateKwh, ie = sum(r => r.ie), ce = sum(r => r.ce), offKwh = sum(r => r.offKwh);
+    const kwh = sum(r => r.kwh), lateKwh = sum(r => r.lateKwh), estKwh = sum(r => r.estKwh), timed = kwh - lateKwh, ie = sum(r => r.ie), ce = sum(r => r.ce), offKwh = sum(r => r.offKwh);
     const same = <T>(f: (r: typeof parts[number]) => T) => (parts.every(r => f(r) === f(parts[0])) ? f(parts[0]) : null);
     return {
-      line, label: line, parts: parts.map(r => r.name), plant: same(r => r.plant) || '', meter: same(r => r.meter), kwh, share: total ? kwh / total : 0, lateKwh, gapKwh: sum(r => r.gapKwh),
+      line, label: line, parts: parts.map(r => r.name), plant: same(r => r.plant) || '', meter: same(r => r.meter), kwh, share: total ? kwh / total : 0, lateKwh, estKwh, estTo: Math.max(0, ...parts.map(r => r.estTo || 0)) || null, gapKwh: sum(r => r.gapKwh),
       runHours: runSlots / 4, avgRunKw: runSlots ? runKwh / (runSlots / 4) : null, peakKw: peak || null, peakAt, cos: timed > 0 ? timed / Math.hypot(timed, ie + ce) : null, capacitive: ce > ie,
       offKwh, offShare: timed ? offKwh / timed : 0, lastTs: Math.max(0, ...parts.map(r => r.lastTs || 0)) || null, silence: parts.map(r => r.silence).find(Boolean) ?? null,
       workCenter: same(r => r.workCenter) || '', workCenterName: same(r => r.workCenterName) || '', workCenterUnconfirmed: parts.some(r => r.workCenterUnconfirmed), unconfirmed: parts.some(r => r.unconfirmed),
@@ -230,6 +234,11 @@ export function machineUsage(q: { from?: string; to?: string; meter?: string }) 
   const broken = rows.filter(r => r.outages);
   if (broken.length) findings.push({ level: 'warn', icon: 'unlink', title: 'Brojilo povremeno gubi vezu', text: broken.map(r => `${r.label}: ${r.outages === 1 ? 'jedan prekid' : `prekida: ${r.outages}`}, ukupno ${fmt(r.outageHours)} h`).join(', ') + '. Ova brojila inače šalju zapise bez prestanka. Računaju se prekidi duži od 3 h.' });
   if (silent('dugo').length) findings.push({ level: 'info', icon: 'circle-off', title: 'Bez zapisa duže od 7 dana', text: silent('dugo').map(since).join(', ') + '. Ova brojila se verovatno gase sa mašinom, pa mašina najverovatnije nije radila.' });
+  const est = rows.filter(r => r.estTo !== null);
+  if (est.length) {
+    const lateEst = est.filter(r => r.lateKwh + r.gapKwh >= 1);
+    findings.push({ level: 'info', icon: 'calculator', title: 'Potrošnja je procenjena', text: `${est.map(r => `${r.label} ${fmt(r.estKwh)} kWh (do ${localDate(r.estTo!)})`).join(', ')}. Merači su do popravke 28.12.2026. bili pogrešno povezani, pa je potrošnja izračunata iz faze koja je merila ispravno.${lateEst.length ? ` Energija izbrojana tokom prekida zapisa nije ispravljena (${lateEst.map(r => r.label).join(', ')}).` : ''}` });
+  }
   const labels = new Map(devices.map(d => [d.name, d.label]));
   const lateRows = late.filter(l => labels.has(l.device) && l.kwh >= 1).sort((a, b) => b.kwh - a.kwh).map(l => ({ label: labels.get(l.device)!, kwh: l.kwh, from: l.from, to: l.ts, inside: l.inside }));
   const lateText = (list: typeof lateRows) => list.slice(0, 6).map(l => `${l.label} ${fmt(l.kwh)} kWh (${localDate(l.from)} – ${localDate(l.to)})`).join(', ') + (list.length > 6 ? ` i još ${list.length - 6}` : '');
@@ -276,14 +285,14 @@ export function machinesVsInvoices() {
       const variable = (db.prepare(`SELECT SUM(amount) AS a FROM eps_bill_items WHERE bill_id = ? AND kind IN (${VARIABLE_KINDS.map(() => '?').join(',')})`).get(bill.id, ...VARIABLE_KINDS) as { a: number | null }).a || 0;
       const price = bill.kwh ? variable * (1 + inv.stopa_akcize / 100) / 100 / bill.kwh : null; // RSD po kWh, bez PDV-a, sa akcizom
       const list = devices.filter(d => d.meter_no === m.meter);
-      const sums = db.prepare(`SELECT device, SUM(ae) AS kwh, SUM(ie) AS ie FROM scada_records WHERE day BETWEEN ? AND ? AND device IN (${list.map(() => '?').join(',')}) GROUP BY device`)
-        .all(inv.period_from, inv.period_to, ...list.map(d => d.name)) as { device: string; kwh: number; ie: number }[];
-      const peak = db.prepare(`SELECT ts, SUM(api) AS kw FROM scada_records WHERE api < 1000 AND day BETWEEN ? AND ? AND device IN (${list.map(() => '?').join(',')}) GROUP BY ts ORDER BY kw DESC LIMIT 1`)
+      const sums = db.prepare(`SELECT device, SUM(ae) AS kwh, SUM(ie) AS ie, SUM(CASE WHEN est THEN ae END) AS est FROM scada_records_used WHERE day BETWEEN ? AND ? AND device IN (${list.map(() => '?').join(',')}) GROUP BY device`)
+        .all(inv.period_from, inv.period_to, ...list.map(d => d.name)) as { device: string; kwh: number; ie: number; est: number | null }[];
+      const peak = db.prepare(`SELECT ts, SUM(api) AS kw FROM scada_records_used WHERE api < 1000 AND day BETWEEN ? AND ? AND device IN (${list.map(() => '?').join(',')}) GROUP BY ts ORDER BY kw DESC LIMIT 1`)
         .get(inv.period_from, inv.period_to, ...list.map(d => d.name)) as { ts: number; kw: number } | undefined;
       // Zapisi koji nose energiju celog prekida: vade se iz zbira, a vraćaju samo ako je prekid ceo u obračunu
-      const lateRaw = late.filter(l => l.toDay <= inv.period_to && l.toDay >= inv.period_from).map(l => ({ device: l.device, ...(db.prepare('SELECT ae, ie FROM scada_records WHERE device = ? AND ts = ?').get(l.device, l.ts) as { ae: number | null; ie: number | null }) }));
+      const lateRaw = late.filter(l => l.toDay <= inv.period_to && l.toDay >= inv.period_from).map(l => ({ device: l.device, ...(db.prepare('SELECT ae, ie FROM scada_records_used WHERE device = ? AND ts = ?').get(l.device, l.ts) as { ae: number | null; ie: number | null }) }));
       const raw = (name: string, k: 'ae' | 'ie') => lateRaw.filter(x => x.device === name).reduce((a, x) => a + (x[k] || 0), 0);
-      const machines = list.map(d => { const s = sums.find(x => x.device === d.name); const own = late.filter(l => l.device === d.name); const kwh = Math.max(0, (s?.kwh || 0) - raw(d.name, 'ae')) + own.filter(l => l.inside).reduce((a, l) => a + l.kwh, 0); return { name: d.name, label: d.label, line: d.line, unconfirmed: !!d.unconfirmed, kwh, cost: price !== null ? kwh * price : null }; })
+      const machines = list.map(d => { const s = sums.find(x => x.device === d.name); const own = late.filter(l => l.device === d.name); const kwh = Math.max(0, (s?.kwh || 0) - raw(d.name, 'ae')) + own.filter(l => l.inside).reduce((a, l) => a + l.kwh, 0); return { name: d.name, label: d.label, line: d.line, unconfirmed: !!d.unconfirmed, estimated: !!s?.est, kwh, cost: price !== null ? kwh * price : null }; })
         .sort((a, b) => b.kwh - a.kwh);
       const missing = list.map(d => ({ d, last: lastSeen.get(d.name) ?? null })).filter(x => silence(x.d, x.last, dataEnd(inv.period_to, newest)) === 'kvar').map(x => ({ label: x.d.label, lastTs: x.last }));
       const machinesKwh = machines.reduce((a, x) => a + x.kwh, 0);
@@ -305,9 +314,9 @@ export async function machinesLive() {
   const devices = listDevices().filter(d => d.active && d.in_source);
   const meters = meterInfo();
   const today = localParts(Math.floor(Date.now() / 1000)).day;
-  const todayRows = getDb().prepare('SELECT device, ts, slot, api, ae FROM scada_records WHERE day = ?').all(today) as { device: string; ts: number; slot: number; api: number | null; ae: number | null }[];
+  const todayRows = getDb().prepare('SELECT device, ts, slot, api, ae FROM scada_records_used WHERE day = ?').all(today) as { device: string; ts: number; slot: number; api: number | null; ae: number | null }[];
   const lateToday = new Set(lateIn(today, today).map(l => `${l.device}|${l.ts}`));
-  const maxRows = getDb().prepare('SELECT device, MAX(api) AS kw FROM scada_records WHERE ts >= ? AND api < 1000 GROUP BY device').all(Math.floor(Date.now() / 1000) - 30 * 86400) as { device: string; kw: number }[];
+  const maxRows = getDb().prepare('SELECT device, MAX(api) AS kw FROM scada_records_used WHERE ts >= ? AND api < 1000 GROUP BY device').all(Math.floor(Date.now() / 1000) - 30 * 86400) as { device: string; kw: number }[];
   const lastSeen = new Map((getDb().prepare('SELECT device, MAX(ts) AS t FROM scada_records GROUP BY device').all() as { device: string; t: number }[]).map(r => [r.device, r.t]));
   const newest = Math.max(0, ...lastSeen.values());
   let live: { at: number; values: Map<string, number> } | null = null, error: string | null = null;
