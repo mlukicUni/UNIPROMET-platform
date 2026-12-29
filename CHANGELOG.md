@@ -13,6 +13,10 @@ Verzija se vidi na platformi (bočna traka i Kontrolna tabla → informacije o s
 
 ## [Neobjavljeno]
 
+## [1.4.1.2] - 2026-12-29
+
+- **EPS, ispravljena stara potrošnja za Bugarsku i Farbaru:** merači ove dve mašine su do popravke 28.12.2026. bili pogrešno povezani. Potrošnja, snaga, sati rada i cos φ iz tog perioda sada su procenjeni iz faze koja je merila ispravno i označeni kao „procena“ na ekranima „Potrošnja mašina“ i „Mašine i računi“ i u AI alatu. Izvorni SCADA zapisi se ne menjaju.
+
 ## [1.4.1.1] - 2026-12-28
 
 - **EPS, brže preuzimanje računa iz DMS-a:** umesto fiksnih pauza alat nastavlja čim se stranica stvarno učita, red označi i stigne broj stavki. Kad je PIB EPS-a već u zapamćenoj pretrazi i svi redovi su od EPS-a, pretraga se ne šalje ponovo. Sve provere ostaju (PIB, tačno jedna stavka, mesec sa naslovne strane).
