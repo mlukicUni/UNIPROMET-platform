@@ -5,6 +5,8 @@ import { getDb } from './sqlite';
  * SCADA potrošnja po mašinama: baza (docs/SCADA_POTROSNJA_PLAN.md, odeljak 6, S2)
  *  - scada_devices  uređaji iz PowerStudio-a, sa rasporedom po EPS brojilima (podešava se na ekranu)
  *  - scada_records  zapisi na 15 min; vreme je UTC, a lokalni dan i četvrt sata (Europe/Belgrade) su zapisani uz njega
+ *  - scada_corrections  procena za merače koji su bili pogrešno povezani (scadaCorrection.ts); izvorni zapisi se ne menjaju
+ *  - scada_records_used pogled za računice: procena gde postoji, inače izvorni zapis (est = 1 za procenu)
  *  - scada_state    stanje povlačenja i veze
  * Trenutne vrednosti se ne čuvaju: čitaju se samo dok je ekran „Mašine uživo“ otvoren.
  * ==========================================================================
@@ -90,6 +92,17 @@ export function initScadaDb(): void {
       PRIMARY KEY (device, ts)
     ) WITHOUT ROWID;
     CREATE INDEX IF NOT EXISTS ix_scada_records_day ON scada_records(day);
+    CREATE TABLE IF NOT EXISTS scada_corrections (
+      device TEXT NOT NULL, ts INTEGER NOT NULL, kw REAL NOT NULL, kwh REAL NOT NULL, kvarh REAL NOT NULL,
+      PRIMARY KEY (device, ts)
+    ) WITHOUT ROWID;
+    CREATE VIEW IF NOT EXISTS scada_records_used AS
+      SELECT r.device, r.ts, r.day, r.slot,
+        CASE WHEN c.ts IS NULL THEN r.ae ELSE c.kwh END AS ae, r.aeb, r.aee,
+        CASE WHEN c.ts IS NULL THEN r.api ELSE c.kw END AS api, CASE WHEN c.ts IS NULL THEN r.mdi END AS mdi,
+        CASE WHEN c.ts IS NULL THEN r.ie ELSE c.kvarh END AS ie, CASE WHEN c.ts IS NULL THEN r.ce ELSE 0 END AS ce,
+        c.ts IS NOT NULL AS est
+      FROM scada_records r LEFT JOIN scada_corrections c ON c.device = r.device AND c.ts = r.ts;
     CREATE TABLE IF NOT EXISTS scada_state (key TEXT PRIMARY KEY, value TEXT NOT NULL);
   `);
   if (!db.prepare('SELECT 1 FROM scada_devices LIMIT 1').get()) {

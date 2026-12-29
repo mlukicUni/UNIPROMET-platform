@@ -462,7 +462,7 @@ tools.push({
     const masine = devs.map(d => ({
       masina: d.label, pogon: d.plant, linija: d.line || null, radni_centar: d.workCenter || null, brojilo: d.meter, bez_zapisa: d.silence, kwh: r(d.kwh), udeo: total ? r(d.kwh / total, 3) : null, sati_rada: r(d.runHours, 1), prosecna_snaga_u_radu_kw: r(d.avgRunKw, 1),
       vrsna_snaga_kw: r(d.peakKw, 1), vrsna_u: localTime(d.peakAt), cos_fi: r(d.cos, 3), kwh_noc_vikend: r(d.offKwh), udeo_noc_vikend: r(d.offShare, 3), kwh_tokom_prekida_u_zbiru: r(d.lateKwh, 1), kwh_prekid_preko_granice_nije_u_zbiru: r(d.gapKwh, 1),
-      dana_sa_podacima: d.daysWithData, raspored_nepotvrdjen: d.unconfirmed, poslednji_zapis: localTime(d.lastTs)
+      dana_sa_podacima: d.daysWithData, raspored_nepotvrdjen: d.unconfirmed, od_toga_procenjeno_kwh: r(d.estKwh), poslednji_zapis: localTime(d.lastTs)
     }));
     const linije = (u.lines || []).filter((l: any) => l.parts.every((n: string) => devs.some(d => d.name === n))).map((l: any) => ({
       linija: l.label, delovi: l.parts.map((n: string) => devs.find(d => d.name === n).label).join(' + '), radni_centar: l.workCenter || null, kwh: r(l.kwh), udeo: total ? r(l.kwh / total, 3) : null,
@@ -496,7 +496,7 @@ tools.push({
     const note = 'Mesec čiji period počinje pre prvog SCADA zapisa ili ima manje dana sa podacima od dana obračuna nije potpun: kWh mašina je tada manji od stvarnog (vidi dana_sa_scada).';
     if (input.prikaz === 'masine') {
       const masine = months.flatMap((m: any) => m.meters.filter((x: any) => !meter || x.meter === meter).flatMap((x: any) => x.machines.map((d: any) => ({
-        mesec: m.ym, mesto: x.name, masina: d.label, kwh: r(d.kwh), trosak_bez_pdv_rsd: r(d.cost), udeo_u_brojilu: x.invoiceKwh ? r(d.kwh / x.invoiceKwh, 3) : null, raspored_nepotvrdjen: d.unconfirmed, dana_obracuna: m.days, dana_sa_scada: m.coveredDays
+        mesec: m.ym, mesto: x.name, masina: d.label, kwh: r(d.kwh), trosak_bez_pdv_rsd: r(d.cost), udeo_u_brojilu: x.invoiceKwh ? r(d.kwh / x.invoiceKwh, 3) : null, raspored_nepotvrdjen: d.unconfirmed, potrosnja_procenjena: d.estimated, dana_obracuna: m.days, dana_sa_scada: m.coveredDays
       }))));
       return { masine, napomena: note };
     }

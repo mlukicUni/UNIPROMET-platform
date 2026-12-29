@@ -1,6 +1,7 @@
 import { isEnabled } from '../../utils/appConfig';
 import { getState, initScadaDb, listDevices, localDayStart, localParts, mergeSourceDevices, RECORD_VARS, RecordRow, setState, upsertRecords } from '../../db/scadaDb';
 import { getDb } from '../../db/sqlite';
+import { correctionsPending, fillCorrections } from './scadaCorrection';
 import { SCADA_ERROR_TEXT, ScadaError, scadaConfigured, scadaDevices, scadaRecords, scadaValues } from './scadaClient';
 
 /**
@@ -9,6 +10,7 @@ import { SCADA_ERROR_TEXT, ScadaError, scadaConfigured, scadaDevices, scadaRecor
  *  - istorija na 15 min u :07, :22, :37 i :52 (van termina agenta eksterne firme), od poslednjeg zapisa − 1 h
  *  - noćna provera u 02:30: poslednja 3 dana ponovo i osvežen spisak uređaja
  *  - jednokratni uvoz od 1.7.2026, u delovima od po 3 dana sa pauzom
+ *  - jednokratna procena za merače koji su bili pogrešno povezani (scadaCorrection.ts)
  *  - trenutne vrednosti samo na zahtev ekrana „Mašine uživo“, najviše jednom u 50 s
  * Povlači samo server na kome je veza podešena i SCADA_SYNC_ENABLED nije „false“ (podaci se ne vuku sa dva servera).
  * Ne koristi zajednički raspored servisa, jer je on na dev-u isključen, a ovaj ritam je na 15 minuta.
@@ -142,6 +144,15 @@ export async function importHistory(): Promise<void> {
   });
 }
 
+/** Procena stare potrošnje (jednom; kad je gotova, ne radi ništa) */
+export async function applyCorrections(): Promise<void> {
+  if (!correctionsPending()) return;
+  await exclusive('ispravka starih zapisa', async () => {
+    const rows = await fillCorrections();
+    if (rows) console.log(`[SCADA] Ispravka starih zapisa završena: ${rows} zapisa`);
+  });
+}
+
 /* ---------- Trenutne vrednosti (samo na zahtev ekrana) ---------- */
 const LIVE_VARS = ['API', 'STATUS', 'VDTTM', 'PFI', 'AE', 'MDI'];
 let liveCache: { at: number; data: Map<string, number> } | null = null;
@@ -181,7 +192,7 @@ export function initScadaSync(): void {
   if (timer) clearInterval(timer);
   console.log('[SCADA] Povlačenje podataka uključeno (:07, :22, :37, :52 i noćna provera u 02:30)');
   // Prvo uvoz istorije (ako nije završen), zatim redovni ritam
-  setTimeout(() => run('Uvoz istorije', async () => { await importHistory(); await syncHistory('posle pokretanja'); }), 20_000).unref();
+  setTimeout(() => run('Uvoz istorije', async () => { await importHistory(); await syncHistory('posle pokretanja'); await applyCorrections(); }), 20_000).unref();
   timer = setInterval(() => {
     const now = new Date();
     const { slot } = localParts(Math.floor(now.getTime() / 1000));
@@ -192,7 +203,7 @@ export function initScadaSync(): void {
     else if (HISTORY_MINUTES.includes(minute) && !busy) {
       firedKeys.add(key);
       // Uvoz koji je ranije prekinut (npr. SCADA računar je bio ugašen) nastavlja se pre redovnog povlačenja
-      run('Povlačenje istorije', async () => { if (!getState<ImportState>('uvoz')?.done) await importHistory(); await syncHistory(); });
+      run('Povlačenje istorije', async () => { if (!getState<ImportState>('uvoz')?.done) await importHistory(); await syncHistory(); await applyCorrections(); });
     }
     if (firedKeys.size > 50) firedKeys.clear();
   }, 20_000);
